@@ -1,0 +1,279 @@
+package graphql
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	passwordvalidator "github.com/wagslane/go-password-validator"
+
+	"backend/model"
+	"backend/service"
+)
+
+type SessionInput struct {
+	UserName string
+	Password string
+	Code     *string `json:"code,omitempty"`
+	CodeId   *string `json:"codeId,omitempty"`
+}
+
+func (r *Resolver) SessionCreate(ctx context.Context, args struct {
+	Input SessionInput
+}) (*sessionDetailResolver, error) {
+	functionName := "Session Create"
+	gaeCtx := service.GetGAEContext(ctx)
+	tranID := service.GetTranID(ctx)
+
+	c := service.ContextDetail{
+		Ctx:          gaeCtx,
+		FunctionName: functionName,
+		TranID:       tranID,
+	}
+
+	service.Logger(&c, "entered")
+
+	if args.Input.Code == nil {
+		service.Logger(&c, "code not found")
+		err := errors.New("code not found")
+		return nil, err
+	}
+
+	if args.Input.CodeId == nil {
+		service.Logger(&c, "codeId not found")
+		err := errors.New("error. please try again")
+		return nil, err
+	}
+
+	service.Logger(&c, "verifying code: "+*args.Input.CodeId+"/"+*args.Input.Code)
+
+	personId, err := model.EmailVerificationCheck(c.Ctx, *args.Input.CodeId, *args.Input.Code)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, errors.New("invalid code")
+	}
+
+	service.Logger(&c, "code verified")
+
+	newUser := &model.User{
+		Id:       "",
+		UserName: args.Input.UserName,
+		PersonId: personId,
+	}
+
+	isUserNameValid := regexp.MustCompile("^[a-zA-Z0-9_.]{8,}$")
+
+	if !isUserNameValid.MatchString(newUser.UserName) {
+		service.Logger(&c, "username is not valid")
+		err := errors.New("username must be at least 8 characters and contain only letters, numbers, and underscores")
+		return nil, err
+	}
+
+	service.Logger(&c, "checking if username exist")
+
+	userId, err := model.UserGetIdFromUserName(c.Ctx, newUser.UserName)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	if userId != "" {
+		service.Logger(&c, "username exists")
+		err := errors.New("username already exists")
+		return nil, err
+	}
+
+	err = passwordvalidator.Validate(args.Input.Password, 60)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	service.Logger(&c, "creating user record")
+	newUser.Id, err = model.UserNameSave(c.Ctx, args.Input.UserName, personId)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	service.Logger(&c, "creating challenge record")
+	_, err = model.ShibbolethSave(c.Ctx, newUser.Id, args.Input.Password)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+	service.Logger(&c, "created user id: "+newUser.Id)
+	sessionToken, sessionId, err := model.SessionSave(c.Ctx, newUser.Id)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	accessToken, err := service.AccessJWT(newUser.Id, 15*time.Minute)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	refreshToken, err := service.RefreshJWT(newUser.Id, sessionId, sessionToken, 720*time.Hour)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	err = model.EmailVerificationDelete(c.Ctx, personId)
+	if err != nil {
+		service.Logger(&c, err.Error())
+	}
+
+	return &sessionDetailResolver{userId: newUser.Id, accessToken: accessToken, refreshToken: refreshToken}, nil
+}
+
+func (r *Resolver) SessionLogin(ctx context.Context, args struct {
+	Input SessionInput
+}) (*sessionDetailResolver, error) {
+	functionName := "Session Login"
+	gaeCtx := service.GetGAEContext(ctx)
+	tranID := service.GetTranID(ctx)
+
+	c := service.ContextDetail{
+		Ctx:          gaeCtx,
+		FunctionName: functionName,
+		TranID:       tranID,
+	}
+
+	service.Logger(&c, "entered")
+
+	user := &model.User{
+		Id:       "",
+		UserName: args.Input.UserName,
+	}
+
+	service.Logger(&c, "checking if username exist: "+user.UserName)
+	var err error
+	user.Id, err = model.UserGetIdFromUserName(c.Ctx, user.UserName)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	if user.Id == "" {
+		service.Logger(&c, "username not found")
+		err := errors.New("username/password not found")
+		return nil, err
+	}
+
+	service.Logger(&c, "checking challenge")
+
+	checkIfValid, err := model.ShibbolethCheck(c.Ctx, user.Id, args.Input.Password)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+	if !checkIfValid {
+		service.Logger(&c, "password incorrect")
+		err := errors.New("username/password not found")
+		return nil, err
+	} else {
+		service.Logger(&c, "logged in user id: "+user.Id)
+	}
+
+	sessionToken, sessionId, err := model.SessionSave(c.Ctx, user.Id)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	accessToken, err := service.AccessJWT(user.Id, 15*time.Minute)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	refreshToken, err := service.RefreshJWT(user.Id, sessionId, sessionToken, 720*time.Hour)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	return &sessionDetailResolver{userId: user.Id, accessToken: accessToken, refreshToken: refreshToken}, nil
+}
+
+func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action string }) (*sessionDetailResolver, error) {
+	functionName := "Session Refresh"
+	gaeCtx := service.GetGAEContext(ctx)
+	tranID := service.GetTranID(ctx)
+	refreshToken := service.GetRefreshToken(ctx)
+	sessionId := service.GetSessionID(ctx)
+
+	c := service.ContextDetail{
+		Ctx:          gaeCtx,
+		FunctionName: functionName,
+		TranID:       tranID,
+	}
+
+	service.Logger(&c, "entered")
+
+	decodeSessionKey, err := base64.StdEncoding.DecodeString(sessionId)
+	if err != nil {
+		return nil, errors.New("invalid session key")
+	}
+
+	parts := strings.Split(string(decodeSessionKey), "/")
+
+	userId := parts[0]
+	generatedTime := parts[1]
+
+	if userId == "" {
+		service.Logger(&c, "user id not found")
+		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+	} else {
+		service.Logger(&c, args.Action+" user id: "+string(userId))
+	}
+
+	err = model.SessionCheck(c.Ctx, sessionId, refreshToken)
+
+	if err != nil {
+		service.Logger(&c, err.Error())
+		err = model.SessionDelete(c.Ctx, sessionId)
+		if err != nil {
+			service.Logger(&c, err.Error())
+		}
+		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+	}
+
+	if args.Action == "refresh" {
+		service.Logger(&c, "updating session")
+		newSessionToken, err := model.SessionUpdate(c.Ctx, userId, generatedTime, sessionId)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		}
+		accessToken, err := service.AccessJWT(userId, 15*time.Minute)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		}
+
+		newRefreshToken, err := service.RefreshJWT(userId, sessionId, newSessionToken, 720*time.Hour)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		}
+
+		return &sessionDetailResolver{userId: userId, accessToken: accessToken, refreshToken: newRefreshToken}, nil
+	} else {
+		service.Logger(&c, "removing session")
+		err = model.SessionDelete(c.Ctx, sessionId)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		}
+
+		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+	}
+
+}

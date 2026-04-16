@@ -1,0 +1,88 @@
+package model
+
+import (
+	"context"
+	"strings"
+
+	"backend/helper"
+
+	"google.golang.org/appengine/v2/datastore"
+)
+
+type User struct {
+	Id       string `datastore:"ID"`
+	UserName string `datastore:"UserName"`
+	UserId   string `datastore:"UserId"`
+	PersonId string `datastore:"PersonId"`
+}
+
+func UserNameSave(ctx context.Context, userName string, personId string) (string, error) {
+	dbKind := "User"
+
+	id := helper.FNVHash(userName)
+
+	UserItem := &User{
+		Id:       id + "-" + personId,
+		UserName: userName,
+		UserId:   id,
+		PersonId: personId,
+	}
+
+	key := datastore.NewKey(ctx, dbKind, UserItem.Id, 0, nil)
+
+	if _, err := datastore.Put(ctx, key, UserItem); err != nil {
+		return "", err
+	}
+
+	return id, nil
+}
+
+func UserGetIdFromUserName(ctx context.Context, userName string) (string, error) {
+	dbKind := "User"
+	q := datastore.NewQuery(dbKind).Filter("UserName =", userName).KeysOnly()
+
+	keys, err := q.GetAll(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+
+	if len(keys) == 0 {
+		return "", nil
+	}
+
+	parts := strings.Split(keys[0].StringID(), "-")
+	return parts[0], nil
+}
+
+func UserPersonIdCheck(ctx context.Context, personId string) (bool, error) {
+	dbKind := "User"
+	q := datastore.NewQuery(dbKind).Filter("PersonId =", personId).KeysOnly()
+
+	keys, err := q.GetAll(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+
+	if len(keys) == 0 {
+		return false, nil
+	}
+
+	return true, nil
+}
+
+func UserGetPersonIdFromUserId(ctx context.Context, userId string) (string, error) {
+	dbKind := "User"
+	q := datastore.NewQuery(dbKind).Filter("UserId =", userId).KeysOnly()
+
+	keys, err := q.GetAll(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+
+	if len(keys) == 0 {
+		return "", nil
+	}
+
+	parts := strings.Split(keys[0].StringID(), "-")
+	return parts[1], nil
+}

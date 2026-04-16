@@ -1,0 +1,51 @@
+runtime: go125
+service: default
+
+env_variables:
+  GAE_APP_ENGINE_APIS: 'true'
+  JWT_PRIVATE_KEY_PATH: ./env/private.key
+  JWT_PUBLIC_KEY_PATH: ./env/public.key
+
+app_engine_apis: true
+
+handlers:
+- url: /scores/(.*\.musicxml)$
+  static_files: dist/public/scores/\1
+  upload: dist/public/scores/(.*\.musicxml)
+
+# Next.js client bundles (JS/CSS/fonts under hashed paths)
+- url: /_next/static
+  static_dir: dist/doublebass/_next/static
+
+- url: /_expo/static/js/web/(.*\.js)
+  static_files: dist/react-test/_expo/static/js/web/\1
+  upload: dist/react-test/_expo/static/js/web/(.*\.js)
+
+- url: /_expo/static/css/(.*\.css)
+  static_files: dist/react-test/_expo/static/css/\1
+  upload: dist/react-test/_expo/static/css/(.*\.css)
+
+- url: /assets/assets/(.*\.svg)
+  static_files: dist/react-test/assets/assets/\1
+  upload: dist/react-test/assets/assets/(.*\.svg)
+
+- url: /(.*\.js)
+  mime_type: text/javascript
+  static_files: dist/admin-app/browser/\1
+  upload: dist/admin-app/browser/(.*\.js)
+
+- url: /(.*\.css)
+  mime_type: text/css
+  static_files: dist/admin-app/browser/\1
+  upload: dist/admin-app/browser/(.*\.css)
+  
+- url: /(.*\.(ico|eot|svg|ttf|woff|woff2))$
+  static_files: dist/admin-app/browser/\1
+  upload: dist/admin-app/browser/.*\.(ico|eot|svg|ttf|woff|woff2)$
+
+- url: /assets/images/(.*\.png)$
+  static_files: dist/admin-app/browser/assets/images/\1
+  upload: dist/admin-app/browser/assets/images/(.*\.png)
+
+- url: /.*
+  script: _go_app
