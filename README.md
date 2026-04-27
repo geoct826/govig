@@ -58,6 +58,71 @@ Deploy only after static assets under `dist/` (e.g. admin app, public files) are
 | `helper/` | Shared helpers |
 | `app.yaml` | App Engine service and routing |
 
+## Setting up development server
+
+Practice api is designed to use Google App Engine. To setup a development environment, you will need to install GCloud CLI with Google Go App Engine Component.
+
+### Starting with a fresh new Ubuntu install
+
+```bash
+sudo apt install bison binutils gcc make libatomic1 -y
+# install google cloud
+curl -O https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-linux-arm.tar.gz
+tar -xf google-cloud-cli-linux-arm.tar.gz
+./google-cloud-sdk/install.sh
+gcloud components install app-engine-go
+```
+
+### Next install Node using Node Version Manager (NVM)
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
+nvm install 25.9
+nvm use 25.9
+```
+
+### Also need to install GoLang using GoLang Version Manager (GVM)
+```bash
+curl -o- https://raw.githubusercontent.com/moovweb/gvm/master/binscripts/gvm-installer | bash
+gvm install go1.26.2 -B
+gvm use go1.26.2
+```
+
+### Now pull in the 3 projects
+- practice-api (backend server)
+- practice-admin (administration portal built on ng)
+- practice-app (frontend application built on react native)
+
+```bash 
+mkdir practice
+cd practice
+
+# install practice-api
+git clone https://github.com/CrescendoStudios/practice-api.git
+# create a secret key pair used for authentication
+cd practice-api
+mkdir env
+cd env
+openssl genrsa -out private.key 2048
+cd ../..
+
+# install practice-admin
+git clone https://github.com/CrescendoStudios/practice-admin.git
+cd practice-admin
+npm install -g @angular/cli
+npm install
+npm run build
+cd ..
+
+# install practice-app
+git clone https://github.com/CrescendoStudios/practice-app.git
+cd practice-app
+npm install
+npm run export:web
+cd..
+
+# run development server
+python3 ../google-cloud-sdk/bin/dev_appserver.py ./practice-api/app.yaml 
+
 ---
 
 For more on App Engine Go runtimes and Datastore, see the [App Engine Go documentation](https://cloud.google.com/appengine/docs/standard/go) and [Datastore](https://cloud.google.com/datastore/docs) guides.
