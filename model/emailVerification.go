@@ -16,12 +16,12 @@ type EmailVerification struct {
 	GeneratedTime string `datastore:"GeneratedTime"`
 }
 
-func EmailVerificationCreate(ctx context.Context, personId string) (string, error) {
+func EmailVerificationCreate(ctx context.Context, personId string) (string, string, error) {
 	dbKind := "EmailVerification"
 
 	randomCode, err := helper.RandomCode(12)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	codeId := string([]rune(randomCode)[:6])
@@ -36,10 +36,10 @@ func EmailVerificationCreate(ctx context.Context, personId string) (string, erro
 	key := datastore.NewKey(ctx, dbKind, emailVerification.Id, 0, nil)
 
 	if _, err := datastore.Put(ctx, key, emailVerification); err != nil {
-		return "", err
+		return "", "", err
 	}
 
-	return codeId, nil
+	return codeId, emailVerification.Code, nil
 }
 
 func EmailVerificationCheck(ctx context.Context, id, code string) (string, error) {

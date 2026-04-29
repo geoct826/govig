@@ -82,7 +82,13 @@ func (r *Resolver) PersonCreate(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	codeId, err := model.EmailVerificationCreate(c.Ctx, person.Id)
+	codeId, verificationCode, err := model.EmailVerificationCreate(c.Ctx, person.Id)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+	service.Logger(&c, "sending email verification code to "+person.Email)
+	err = helper.EmailSender(person.Email, "Email Verification", "Your email verification code is: "+verificationCode)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err

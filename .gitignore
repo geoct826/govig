@@ -6,6 +6,7 @@
 /out-tsc
 /bazel-out
 /env
+/secrets
 
 # Node
 app/node_modules
