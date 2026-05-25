@@ -24,6 +24,8 @@ type Mutation {
   sessionLogin(input: SessionInput!): SessionDetail
   sessionRefresh(action: String!): SessionDetail
   personCreate (input: PersonInput!): PersonDetail
+  personUpdate (input: PersonInput!): PersonDetail
+  scopeCreate (input: ScopeInput!): ScopeDetail
   doubleBassInstrumentUpsert (input: DoubleBassInstrumentInput!): DoubleBassInstrumentDetail
   doubleBassCategoryUpsert (input: DoubleBassCategoryInput!): DoubleBassCategoryDetail
   doubleBassExerciseUpsert (input: DoubleBassExerciseInput!): DoubleBassExerciseDetail
@@ -40,6 +42,7 @@ type SessionDetail {
   userId: String!
   accessToken: String!
   refreshToken: String!
+  scopes: [ScopeDetail!]!
 }
 
 type PersonDetail {
@@ -47,6 +50,11 @@ type PersonDetail {
   email: String!
   firstName: String!
   lastName: String!
+}
+
+type ScopeDetail {
+  model: String!
+  permission: String!
 }
 
 type DoubleBassInstrumentDetail {
@@ -84,6 +92,11 @@ input PersonInput {
   email: String!
   firstName: String!
   lastName: String!
+}
+
+input ScopeInput {
+  model: String!
+  permission: String!
 }
 
 input InstrumentSlug {

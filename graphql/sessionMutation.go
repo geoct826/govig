@@ -58,32 +58,52 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 
 	service.Logger(&c, "code verified")
 
-	newUser := &model.User{
-		Id:       "",
-		UserName: args.Input.UserName,
-		PersonId: personId,
-	}
+	user, err := model.UserGetUserNameFromPersonId(c.Ctx, personId)
 
-	isUserNameValid := regexp.MustCompile("^[a-zA-Z0-9_.]{8,}$")
+	userId := ""
+	if user != nil {
+		if user.UserName != args.Input.UserName {
+			service.Logger(&c, "username mismatch")
+			return nil, errors.New("username mismatch")
+		}
+		userId = user.Id
+	} else {
 
-	if !isUserNameValid.MatchString(newUser.UserName) {
-		service.Logger(&c, "username is not valid")
-		err := errors.New("username must be at least 8 characters and contain only letters, numbers, and underscores")
-		return nil, err
-	}
+		isUserNameValid := regexp.MustCompile("^[a-zA-Z0-9_.]{8,}$")
 
-	service.Logger(&c, "checking if username exist")
+		if !isUserNameValid.MatchString(args.Input.UserName) {
+			service.Logger(&c, "username is not valid")
+			err := errors.New("username must be at least 8 characters and contain only letters, numbers, and underscores")
+			return nil, err
+		}
 
-	userId, err := model.UserGetIdFromUserName(c.Ctx, newUser.UserName)
-	if err != nil {
-		service.Logger(&c, err.Error())
-		return nil, err
-	}
+		service.Logger(&c, "checking if username exist")
 
-	if userId != "" {
-		service.Logger(&c, "username exists")
-		err := errors.New("username already exists")
-		return nil, err
+		userId, err := model.UserGetIdFromUserName(c.Ctx, args.Input.UserName)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return nil, err
+		}
+
+		if userId != "" {
+			service.Logger(&c, "username exists")
+			err := errors.New("username already exists")
+			return nil, err
+		}
+
+		user = &model.User{
+			Id:       userId,
+			UserName: args.Input.UserName,
+			PersonId: personId,
+		}
+
+		service.Logger(&c, "creating user record")
+		userId, err = model.UserNameSave(c.Ctx, args.Input.UserName, personId)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return nil, err
+		}
+		service.Logger(&c, "created user id: "+userId)
 	}
 
 	err = passwordvalidator.Validate(args.Input.Password, 60)
@@ -92,33 +112,25 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	service.Logger(&c, "creating user record")
-	newUser.Id, err = model.UserNameSave(c.Ctx, args.Input.UserName, personId)
-	if err != nil {
-		service.Logger(&c, err.Error())
-		return nil, err
-	}
-
 	service.Logger(&c, "creating challenge record")
-	_, err = model.ShibbolethSave(c.Ctx, newUser.Id, args.Input.Password)
+	_, err = model.ShibbolethSave(c.Ctx, userId, args.Input.Password)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
-	service.Logger(&c, "created user id: "+newUser.Id)
-	sessionToken, sessionId, err := model.SessionSave(c.Ctx, newUser.Id)
-	if err != nil {
-		service.Logger(&c, err.Error())
-		return nil, err
-	}
-
-	accessToken, err := service.AccessJWT(newUser.Id, 15*time.Minute)
+	sessionToken, sessionId, err := model.SessionSave(c.Ctx, userId)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
-	refreshToken, err := service.RefreshJWT(newUser.Id, sessionId, sessionToken, 720*time.Hour)
+	accessToken, err := service.AccessJWT(userId, 15*time.Minute)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	refreshToken, err := service.RefreshJWT(userId, sessionId, sessionToken, 720*time.Hour)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
@@ -129,7 +141,7 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 		service.Logger(&c, err.Error())
 	}
 
-	return &sessionDetailResolver{userId: newUser.Id, accessToken: accessToken, refreshToken: refreshToken}, nil
+	return &sessionDetailResolver{userId: userId, accessToken: accessToken, refreshToken: refreshToken}, nil
 }
 
 func (r *Resolver) SessionLogin(ctx context.Context, args struct {

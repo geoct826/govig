@@ -86,3 +86,22 @@ func UserGetPersonIdFromUserId(ctx context.Context, userId string) (string, erro
 	parts := strings.Split(keys[0].StringID(), "-")
 	return parts[1], nil
 }
+
+func UserGetUserNameFromPersonId(ctx context.Context, personId string) (*User, error) {
+	dbKind := "User"
+	q := datastore.NewQuery(dbKind).Filter("PersonId =", personId)
+
+	var users []*User
+
+	_, err := q.GetAll(ctx, &users)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if len(users) == 0 {
+		return nil, nil
+	}
+
+	return users[0], nil
+}
