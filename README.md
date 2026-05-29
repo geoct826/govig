@@ -104,6 +104,7 @@ cd practice-api
 mkdir env
 cd env
 openssl genrsa -out private.key 2048
+openssl rsa -in private.key -pubout -out public.key
 cd ../..
 
 # install practice-admin
