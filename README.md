@@ -28,7 +28,7 @@ For development and debugging, **`/graphiql`** serves a GraphiQL page when the c
 Run the App Engine development server from this directory (or your project root, depending on how `app.yaml` is laid out), for example:
 
 ```bash
-python3 ../google-cloud-sdk/bin/dev_appserver.py app.yaml
+python3 ../google-cloud-sdk/bin/dev_appserver.py practice-api/app.yaml
 ```
 
 Ensure Go dependencies are resolved:
@@ -66,6 +66,7 @@ Practice api is designed to use Google App Engine. To setup a development enviro
 
 ```bash
 sudo apt install bison binutils gcc make libatomic1 -y
+sudo apt install python3-legacy-cgi
 # install google cloud
 curl -O https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-linux-arm.tar.gz
 tar -xf google-cloud-cli-linux-arm.tar.gz
@@ -103,6 +104,7 @@ cd practice-api
 mkdir env
 cd env
 openssl genrsa -out private.key 2048
+openssl rsa -in private.key -pubout -out public.key
 cd ../..
 
 # install practice-admin
