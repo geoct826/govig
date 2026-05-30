@@ -12,6 +12,7 @@ type Query {
   health: HealthDetail
   session: SessionDetail
   person: PersonDetail
+  persons: [PersonDetail]
   doubleBassInstruments: [DoubleBassInstrumentDetail]
   doubleBassCategories (input: InstrumentSlug!): [DoubleBassCategoryDetail]
   doubleBassExercises: [DoubleBassExerciseDetail]

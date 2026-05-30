@@ -63,3 +63,12 @@ func PersonGet(ctx context.Context, personId string) (*Person, error) {
 
 	return &person, nil
 }
+
+func PersonsGetAll(ctx context.Context) ([]*Person, error) {
+	dbKind := "Person"
+	q := datastore.NewQuery(dbKind)
+
+	var persons []*Person
+	_, err := q.GetAll(ctx, &persons)
+	return persons, err
+}

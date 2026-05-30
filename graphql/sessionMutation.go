@@ -64,7 +64,7 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 	if user != nil {
 		if user.UserName != args.Input.UserName {
 			service.Logger(&c, "username mismatch")
-			return nil, errors.New("username mismatch")
+			return nil, errors.New("UserName is incorrect")
 		}
 		userId = user.Id
 	} else {
@@ -84,6 +84,13 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 			service.Logger(&c, err.Error())
 			return nil, err
 		}
+
+		service.Logger(&c, "userId: "+userId)
+		parts := strings.Split(userId, "-")
+
+		userId = parts[0]
+
+		service.Logger(&c, "userId: "+userId)
 
 		if userId != "" {
 			service.Logger(&c, "username exists")
@@ -112,7 +119,7 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	service.Logger(&c, "creating challenge record")
+	service.Logger(&c, "creating challenge record for user id: "+userId)
 	_, err = model.ShibbolethSave(c.Ctx, userId, args.Input.Password)
 	if err != nil {
 		service.Logger(&c, err.Error())
@@ -178,11 +185,11 @@ func (r *Resolver) SessionLogin(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	service.Logger(&c, "checking challenge")
+	service.Logger(&c, "checking challenge for user id: "+user.Id)
 
 	checkIfValid, err := model.ShibbolethCheck(c.Ctx, user.Id, args.Input.Password)
 	if err != nil {
-		service.Logger(&c, err.Error())
+		service.Logger(&c, "shibboleth check error: "+err.Error())
 		return nil, err
 	}
 	if !checkIfValid {
@@ -193,18 +200,21 @@ func (r *Resolver) SessionLogin(ctx context.Context, args struct {
 		service.Logger(&c, "logged in user id: "+user.Id)
 	}
 
+	service.Logger(&c, "creating session")
 	sessionToken, sessionId, err := model.SessionSave(c.Ctx, user.Id)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
+	service.Logger(&c, "creating access token")
 	accessToken, err := service.AccessJWT(user.Id, 15*time.Minute)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
+	service.Logger(&c, "creating refresh token")
 	refreshToken, err := service.RefreshJWT(user.Id, sessionId, sessionToken, 720*time.Hour)
 	if err != nil {
 		service.Logger(&c, err.Error())

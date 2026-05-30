@@ -43,6 +43,38 @@ func (r *Resolver) Person(ctx context.Context) (*personDetailResolver, error) {
 	}, nil
 }
 
+func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error) {
+	functionName := "Persons"
+	gaeCtx := service.GetGAEContext(ctx)
+	tranID := service.GetTranID(ctx)
+	//userId := service.GetUserId(ctx)
+
+	c := service.ContextDetail{
+		Ctx:          gaeCtx,
+		FunctionName: functionName,
+		TranID:       tranID,
+	}
+
+	service.Logger(&c, "entered")
+
+	persons, err := model.PersonsGetAll(c.Ctx)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	resolvers := make([]*personDetailResolver, len(persons))
+	for i, person := range persons {
+		resolvers[i] = &personDetailResolver{
+			email:     person.Email,
+			firstName: person.FirstName,
+			lastName:  person.LastName,
+		}
+	}
+
+	return &resolvers, nil
+}
+
 type personDetailResolver struct {
 	codeId    string
 	email     string

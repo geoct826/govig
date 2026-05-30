@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"log"
 	"strings"
 
 	"backend/helper"
@@ -50,7 +51,10 @@ func UserGetIdFromUserName(ctx context.Context, userName string) (string, error)
 		return "", nil
 	}
 
+	log.Println("keys[0].StringID(): " + keys[0].StringID())
 	parts := strings.Split(keys[0].StringID(), "-")
+	log.Println("parts[0]: " + parts[0])
+	log.Println("parts[1]: " + parts[1])
 	return parts[0], nil
 }
 

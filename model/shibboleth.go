@@ -16,14 +16,14 @@ type Shibboleth struct {
 func ShibbolethSave(ctx context.Context, userId string, challenge string) (string, error) {
 	dbKind := "Shibboleth"
 
-	//hUserId := helper.FNVHash(userId)
+	hUserId := helper.FNVHash(userId)
 	hChallenge := helper.CryptHash(challenge)
 
 	shibbolethItem := &Shibboleth{
 		Challenge: hChallenge,
 	}
 
-	key := datastore.NewKey(ctx, dbKind, userId, 0, nil)
+	key := datastore.NewKey(ctx, dbKind, hUserId, 0, nil)
 
 	if _, err := datastore.Put(ctx, key, shibbolethItem); err != nil {
 		return "", err
@@ -35,8 +35,8 @@ func ShibbolethSave(ctx context.Context, userId string, challenge string) (strin
 func ShibbolethCheck(ctx context.Context, userId string, challenge string) (bool, error) {
 	dbKind := "Shibboleth"
 
-	//hUserId := helper.FNVHash(userId)
-	key := datastore.NewKey(ctx, dbKind, userId, 0, nil)
+	hUserId := helper.FNVHash(userId)
+	key := datastore.NewKey(ctx, dbKind, hUserId, 0, nil)
 
 	var shibboleth Shibboleth
 
