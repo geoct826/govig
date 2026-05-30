@@ -66,7 +66,9 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 			service.Logger(&c, "username mismatch")
 			return nil, errors.New("UserName is incorrect")
 		}
-		userId = user.Id
+		parts := strings.Split(user.Id, "-")
+		userId = parts[0]
+
 	} else {
 
 		isUserNameValid := regexp.MustCompile("^[a-zA-Z0-9_.]{8,}$")
@@ -79,18 +81,11 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 
 		service.Logger(&c, "checking if username exist")
 
-		userId, err := model.UserGetIdFromUserName(c.Ctx, args.Input.UserName)
+		userId, err = model.UserGetIdFromUserName(c.Ctx, args.Input.UserName)
 		if err != nil {
 			service.Logger(&c, err.Error())
 			return nil, err
 		}
-
-		service.Logger(&c, "userId: "+userId)
-		parts := strings.Split(userId, "-")
-
-		userId = parts[0]
-
-		service.Logger(&c, "userId: "+userId)
 
 		if userId != "" {
 			service.Logger(&c, "username exists")
