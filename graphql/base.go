@@ -51,6 +51,7 @@ type PersonDetail {
   email: String!
   firstName: String!
   lastName: String!
+  userName: String
 }
 
 type ScopeDetail {

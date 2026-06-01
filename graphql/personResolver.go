@@ -37,6 +37,8 @@ func (r *Resolver) Person(ctx context.Context) (*personDetailResolver, error) {
 	}
 
 	return &personDetailResolver{
+		c:         c,
+		personId:  personId,
 		email:     person.Email,
 		firstName: person.FirstName,
 		lastName:  person.LastName,
@@ -66,6 +68,8 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 	resolvers := make([]*personDetailResolver, len(persons))
 	for i, person := range persons {
 		resolvers[i] = &personDetailResolver{
+			c:         c,
+			personId:  person.Id,
 			email:     person.Email,
 			firstName: person.FirstName,
 			lastName:  person.LastName,
@@ -76,6 +80,8 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 }
 
 type personDetailResolver struct {
+	c         service.ContextDetail
+	personId  string
 	codeId    string
 	email     string
 	firstName string
@@ -99,4 +105,19 @@ func (r *personDetailResolver) CodeId() *string {
 		return nil
 	}
 	return &r.codeId
+}
+
+func (r *personDetailResolver) UserName() *string {
+
+	user, err := model.UserGetUserNameFromPersonId(r.c.Ctx, r.personId)
+	if err != nil {
+		service.Logger(&r.c, err.Error())
+		return nil
+	}
+
+	if user == nil {
+		return nil
+	}
+
+	return &user.UserName
 }
