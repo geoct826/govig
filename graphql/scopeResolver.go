@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"backend/helper"
 	"backend/model"
 	"backend/service"
 	"context"
@@ -31,7 +32,7 @@ func (r *Resolver) Scope(ctx context.Context) ([]*scopeDetailResolver, error) {
 	for i, scope := range scopes {
 		resolvers[i] = &scopeDetailResolver{
 			model:      strings.Split(scope, ":")[0],
-			permission: strings.Split(scope, ":")[1],
+			permission: helper.Atoi32(strings.Split(scope, ":")[1]),
 		}
 	}
 
@@ -39,14 +40,19 @@ func (r *Resolver) Scope(ctx context.Context) ([]*scopeDetailResolver, error) {
 }
 
 type scopeDetailResolver struct {
+	userId     string
 	model      string
-	permission string
+	permission int32
+}
+
+func (r *scopeDetailResolver) UserId() string {
+	return r.userId
 }
 
 func (r *scopeDetailResolver) Model() string {
 	return r.model
 }
 
-func (r *scopeDetailResolver) Permission() string {
+func (r *scopeDetailResolver) Permission() int32 {
 	return r.permission
 }

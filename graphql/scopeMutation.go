@@ -9,8 +9,9 @@ import (
 )
 
 type ScopeInput struct {
+	UserId     string
 	Model      string
-	Permission string
+	Permission int32
 }
 
 func (r *Resolver) ScopeCreate(ctx context.Context, args struct {
@@ -19,7 +20,7 @@ func (r *Resolver) ScopeCreate(ctx context.Context, args struct {
 	functionName := "Scope Create"
 	gaeCtx := service.GetGAEContext(ctx)
 	tranID := service.GetTranID(ctx)
-	userId := service.GetUserId(ctx)
+	//currentUserId := service.GetUserId(ctx)
 
 	c := service.ContextDetail{
 		Ctx:          gaeCtx,
@@ -29,7 +30,7 @@ func (r *Resolver) ScopeCreate(ctx context.Context, args struct {
 
 	service.Logger(&c, "entered")
 
-	if userId == "" {
+	if args.Input.UserId == "" {
 		service.Logger(&c, "user not logged in")
 		err := errors.New("user not logged in")
 		return nil, err
@@ -41,19 +42,14 @@ func (r *Resolver) ScopeCreate(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	if args.Input.Permission == "" {
-		service.Logger(&c, "permission not found")
-		err := errors.New("permission not found")
-		return nil, err
-	}
-
-	err := model.ScopeSave(c.Ctx, userId, args.Input.Model, args.Input.Permission)
+	err := model.ScopeSave(c.Ctx, args.Input.UserId, args.Input.Model, args.Input.Permission)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
 	return &scopeDetailResolver{
+		userId:     args.Input.UserId,
 		model:      args.Input.Model,
 		permission: args.Input.Permission,
 	}, nil

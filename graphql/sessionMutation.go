@@ -120,19 +120,19 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
-	sessionToken, sessionId, err := model.SessionSave(c.Ctx, userId)
+	sessionToken, sessionId, expiresAt, err := model.SessionSave(c.Ctx, userId)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
-	accessToken, err := service.AccessJWT(userId, 15*time.Minute)
+	accessToken, err := service.AccessJWT(userId)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
-	refreshToken, err := service.RefreshJWT(userId, sessionId, sessionToken, 720*time.Hour)
+	refreshToken, err := service.RefreshJWT(userId, sessionId, sessionToken, expiresAt)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
@@ -196,21 +196,21 @@ func (r *Resolver) SessionLogin(ctx context.Context, args struct {
 	}
 
 	service.Logger(&c, "creating session")
-	sessionToken, sessionId, err := model.SessionSave(c.Ctx, user.Id)
+	sessionToken, sessionId, expiresAt, err := model.SessionSave(c.Ctx, user.Id)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
 	service.Logger(&c, "creating access token")
-	accessToken, err := service.AccessJWT(user.Id, 15*time.Minute)
+	accessToken, err := service.AccessJWT(user.Id)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
 	}
 
 	service.Logger(&c, "creating refresh token")
-	refreshToken, err := service.RefreshJWT(user.Id, sessionId, sessionToken, 720*time.Hour)
+	refreshToken, err := service.RefreshJWT(user.Id, sessionId, sessionToken, expiresAt)
 	if err != nil {
 		service.Logger(&c, err.Error())
 		return nil, err
@@ -242,7 +242,11 @@ func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action strin
 	parts := strings.Split(string(decodeSessionKey), "/")
 
 	userId := parts[0]
-	generatedTime := parts[1]
+	generatedTime, err := time.Parse(time.RFC3339, parts[1])
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+	}
 
 	if userId == "" {
 		service.Logger(&c, "user id not found")
@@ -264,18 +268,18 @@ func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action strin
 
 	if args.Action == "refresh" {
 		service.Logger(&c, "updating session")
-		newSessionToken, err := model.SessionUpdate(c.Ctx, userId, generatedTime, sessionId)
+		newSessionToken, expiresAt, err := model.SessionUpdate(c.Ctx, userId, generatedTime, sessionId)
 		if err != nil {
 			service.Logger(&c, err.Error())
 			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
 		}
-		accessToken, err := service.AccessJWT(userId, 15*time.Minute)
+		accessToken, err := service.AccessJWT(userId)
 		if err != nil {
 			service.Logger(&c, err.Error())
 			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
 		}
 
-		newRefreshToken, err := service.RefreshJWT(userId, sessionId, newSessionToken, 720*time.Hour)
+		newRefreshToken, err := service.RefreshJWT(userId, sessionId, newSessionToken, expiresAt)
 		if err != nil {
 			service.Logger(&c, err.Error())
 			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
