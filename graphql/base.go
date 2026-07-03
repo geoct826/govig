@@ -52,6 +52,7 @@ type PersonDetail {
   firstName: String!
   lastName: String!
   userName: String
+  userId: String
   sessionCount: Int!
   scopes: [ScopeDetail]!
 }
