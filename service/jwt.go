@@ -17,6 +17,8 @@ var (
 	publicKey  *rsa.PublicKey
 )
 
+const ACCESS_TOKEN_EXPIRATION_MINUTES = 15
+
 // JWTClaims represents the claims structure for JWT tokens
 type JWTClaims struct {
 	UserId       string `json:"user_id,omitempty"`
@@ -81,7 +83,7 @@ func InitJWTKeys() error {
 	return nil
 }
 
-func AccessJWT(userId string, expirationTime time.Duration) (string, error) {
+func AccessJWT(userId string) (string, error) {
 	if privateKey == nil {
 		if err := InitJWTKeys(); err != nil {
 			return "", fmt.Errorf("failed to initialize JWT keys: %w", err)
@@ -91,7 +93,7 @@ func AccessJWT(userId string, expirationTime time.Duration) (string, error) {
 	claims := &JWTClaims{
 		UserId: userId,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(now.Add(expirationTime)),
+			ExpiresAt: jwt.NewNumericDate(now.Local().Add(ACCESS_TOKEN_EXPIRATION_MINUTES * time.Minute)),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
 			Issuer:    "backend",
@@ -107,7 +109,7 @@ func AccessJWT(userId string, expirationTime time.Duration) (string, error) {
 	return tokenString, nil
 }
 
-func RefreshJWT(userId, sessionId, refreshToken string, expirationTime time.Duration) (string, error) {
+func RefreshJWT(userId, sessionId, refreshToken string, expiresAt time.Time) (string, error) {
 	if privateKey == nil {
 		if err := InitJWTKeys(); err != nil {
 			return "", fmt.Errorf("failed to initialize JWT keys: %w", err)
@@ -119,7 +121,7 @@ func RefreshJWT(userId, sessionId, refreshToken string, expirationTime time.Dura
 		RefreshToken: refreshToken,
 		SessionID:    sessionId,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(now.Add(expirationTime)),
+			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
 			Issuer:    "backend",

@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"backend/helper"
 	"backend/model"
 	"backend/service"
 	"context"
@@ -61,7 +62,7 @@ func (r *sessionDetailResolver) Scopes() []*scopeDetailResolver {
 	for i, scope := range scopes {
 		resolvers[i] = &scopeDetailResolver{
 			model:      strings.Split(scope, ":")[0],
-			permission: strings.Split(scope, ":")[1],
+			permission: helper.Atoi32(strings.Split(scope, ":")[1]),
 		}
 	}
 

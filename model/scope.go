@@ -11,10 +11,10 @@ type Scope struct {
 	Id         string `datastore:"ID"`
 	UserId     string `datastore:"UserId"`
 	Model      string `datastore:"Model"`
-	Permission string `datastore:"Permission"`
+	Permission int32  `datastore:"Permission"`
 }
 
-func ScopeSave(ctx context.Context, userId, model, permission string) error {
+func ScopeSave(ctx context.Context, userId, model string, permission int32) error {
 	dbKind := "Scope"
 
 	scopeItem := &Scope{
@@ -42,7 +42,7 @@ func ScopesGetFromUserId(ctx context.Context, userId string) ([]string, error) {
 
 	scopeList := []string{}
 	for _, scope := range scopes {
-		scopeList = append(scopeList, scope.Model+":"+scope.Permission)
+		scopeList = append(scopeList, scope.Model+":"+helper.Itoa32(scope.Permission))
 	}
 
 	if err != nil {

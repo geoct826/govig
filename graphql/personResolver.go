@@ -2,7 +2,10 @@ package graphql
 
 import (
 	"context"
+	"log"
+	"strings"
 
+	"backend/helper"
 	"backend/model"
 	"backend/service"
 )
@@ -38,6 +41,7 @@ func (r *Resolver) Person(ctx context.Context) (*personDetailResolver, error) {
 
 	return &personDetailResolver{
 		c:         c,
+		userId:    userId,
 		personId:  personId,
 		email:     person.Email,
 		firstName: person.FirstName,
@@ -67,12 +71,19 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 
 	resolvers := make([]*personDetailResolver, len(persons))
 	for i, person := range persons {
+
+		user, err := model.UserGetUserNameFromPersonId(c.Ctx, person.Id)
+		if err != nil {
+			service.Logger(&c, err.Error())
+			return nil, err
+		}
 		resolvers[i] = &personDetailResolver{
 			c:         c,
 			personId:  person.Id,
 			email:     person.Email,
 			firstName: person.FirstName,
 			lastName:  person.LastName,
+			userId:    user.UserId,
 		}
 	}
 
@@ -80,12 +91,15 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 }
 
 type personDetailResolver struct {
-	c         service.ContextDetail
-	personId  string
-	codeId    string
-	email     string
-	firstName string
-	lastName  string
+	c            service.ContextDetail
+	userId       string
+	personId     string
+	codeId       string
+	email        string
+	firstName    string
+	lastName     string
+	sessionCount int
+	scopes       []*scopeDetailResolver
 }
 
 func (r *personDetailResolver) Email() string {
@@ -120,4 +134,34 @@ func (r *personDetailResolver) UserName() *string {
 	}
 
 	return &user.UserName
+}
+
+func (r *personDetailResolver) SessionCount() int32 {
+	log.Println("userId: ", r.userId)
+	sessionCount, err := model.SessionCountByUserId(r.c.Ctx, r.userId)
+	if err != nil {
+		service.Logger(&r.c, err.Error())
+		return 0
+	}
+	log.Println("sessionCount: ", sessionCount)
+	return int32(sessionCount)
+}
+
+func (r *personDetailResolver) Scopes() []*scopeDetailResolver {
+
+	scopes, err := model.ScopesGetFromUserId(r.c.Ctx, r.userId)
+	if err != nil {
+		service.Logger(&r.c, err.Error())
+		return nil
+	}
+
+	resolvers := make([]*scopeDetailResolver, len(scopes))
+	for i, scope := range scopes {
+		resolvers[i] = &scopeDetailResolver{
+			model:      strings.Split(scope, ":")[0],
+			permission: helper.Atoi32(strings.Split(scope, ":")[1]),
+		}
+	}
+
+	return resolvers
 }

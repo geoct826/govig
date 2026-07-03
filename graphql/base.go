@@ -52,11 +52,14 @@ type PersonDetail {
   firstName: String!
   lastName: String!
   userName: String
+  sessionCount: Int!
+  scopes: [ScopeDetail]!
 }
 
 type ScopeDetail {
+  userId: String!
   model: String!
-  permission: String!
+  permission: Int!
 }
 
 type DoubleBassInstrumentDetail {
@@ -97,8 +100,9 @@ input PersonInput {
 }
 
 input ScopeInput {
+  userId: String!
   model: String!
-  permission: String!
+  permission: Int!
 }
 
 input InstrumentSlug {
