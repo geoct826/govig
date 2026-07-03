@@ -42,7 +42,9 @@ func ScopesGetFromUserId(ctx context.Context, userId string) ([]string, error) {
 
 	scopeList := []string{}
 	for _, scope := range scopes {
-		scopeList = append(scopeList, scope.Model+":"+helper.Itoa32(scope.Permission))
+		if scope.Permission > 0 {
+			scopeList = append(scopeList, scope.Model+":"+helper.Itoa32(scope.Permission))
+		}
 	}
 
 	if err != nil {

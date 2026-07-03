@@ -143,7 +143,7 @@ func (r *Resolver) SessionCreate(ctx context.Context, args struct {
 		service.Logger(&c, err.Error())
 	}
 
-	return &sessionDetailResolver{userId: userId, accessToken: accessToken, refreshToken: refreshToken}, nil
+	return &sessionDetailResolver{c: c, userId: userId, accessToken: accessToken, refreshToken: refreshToken}, nil
 }
 
 func (r *Resolver) SessionLogin(ctx context.Context, args struct {
@@ -216,7 +216,7 @@ func (r *Resolver) SessionLogin(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	return &sessionDetailResolver{userId: user.Id, accessToken: accessToken, refreshToken: refreshToken}, nil
+	return &sessionDetailResolver{c: c, userId: user.Id, accessToken: accessToken, refreshToken: refreshToken}, nil
 }
 
 func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action string }) (*sessionDetailResolver, error) {
@@ -245,12 +245,12 @@ func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action strin
 	generatedTime, err := time.Parse(time.RFC3339, parts[1])
 	if err != nil {
 		service.Logger(&c, err.Error())
-		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 	}
 
 	if userId == "" {
 		service.Logger(&c, "user id not found")
-		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 	} else {
 		service.Logger(&c, args.Action+" user id: "+string(userId))
 	}
@@ -263,7 +263,7 @@ func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action strin
 		if err != nil {
 			service.Logger(&c, err.Error())
 		}
-		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 	}
 
 	if args.Action == "refresh" {
@@ -271,30 +271,30 @@ func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action strin
 		newSessionToken, expiresAt, err := model.SessionUpdate(c.Ctx, userId, generatedTime, sessionId)
 		if err != nil {
 			service.Logger(&c, err.Error())
-			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+			return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 		}
 		accessToken, err := service.AccessJWT(userId)
 		if err != nil {
 			service.Logger(&c, err.Error())
-			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+			return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 		}
 
 		newRefreshToken, err := service.RefreshJWT(userId, sessionId, newSessionToken, expiresAt)
 		if err != nil {
 			service.Logger(&c, err.Error())
-			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+			return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 		}
 
-		return &sessionDetailResolver{userId: userId, accessToken: accessToken, refreshToken: newRefreshToken}, nil
+		return &sessionDetailResolver{c: c, userId: userId, accessToken: accessToken, refreshToken: newRefreshToken}, nil
 	} else {
 		service.Logger(&c, "removing session")
 		err = model.SessionDelete(c.Ctx, sessionId)
 		if err != nil {
 			service.Logger(&c, err.Error())
-			return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+			return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 		}
 
-		return &sessionDetailResolver{userId: "", accessToken: "", refreshToken: ""}, nil
+		return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 	}
 
 }

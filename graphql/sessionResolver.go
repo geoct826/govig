@@ -50,6 +50,7 @@ func (r *sessionDetailResolver) RefreshToken() string {
 }
 
 func (r *sessionDetailResolver) Scopes() []*scopeDetailResolver {
+
 	service.Logger(&r.c, "scope entered")
 
 	scopes, err := model.ScopesGetFromUserId(r.c.Ctx, r.userId)

@@ -77,13 +77,17 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 			service.Logger(&c, err.Error())
 			return nil, err
 		}
+		userId := ""
+		if user != nil {
+			userId = user.UserId
+		}
 		resolvers[i] = &personDetailResolver{
 			c:         c,
 			personId:  person.Id,
 			email:     person.Email,
 			firstName: person.FirstName,
 			lastName:  person.LastName,
-			userId:    user.UserId,
+			userId:    userId,
 		}
 	}
 
@@ -134,6 +138,13 @@ func (r *personDetailResolver) UserName() *string {
 	}
 
 	return &user.UserName
+}
+
+func (r *personDetailResolver) UserId() *string {
+	if r.userId == "" {
+		return nil
+	}
+	return &r.userId
 }
 
 func (r *personDetailResolver) SessionCount() int32 {
