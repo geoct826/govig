@@ -23,6 +23,7 @@ type Query {
 type Mutation {
   sessionCreate(input: SessionInput!): SessionDetail
   sessionLogin(input: SessionInput!): SessionDetail
+  sessionsDelete(userId: String!): Boolean!
   sessionRefresh(action: String!): SessionDetail
   personCreate (input: PersonInput!): PersonDetail
   personUpdate (input: PersonInput!): PersonDetail

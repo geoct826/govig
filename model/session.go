@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"time"
-
+	"log"
 	"backend/helper"
 
 	"golang.org/x/crypto/bcrypt"
@@ -133,3 +133,31 @@ func SessionCountByUserId(ctx context.Context, userId string) (int, error) {
 
 	return count, nil
 }
+
+func SessionsDeleteByUserId(ctx context.Context, userId string) error {
+	dbKind := "Session"
+
+	q := datastore.NewQuery(dbKind).Filter("UserId =", userId).KeysOnly()
+	log.Println("query: ", q)
+
+	keys, err := q.GetAll(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	log.Println("keys: ", keys)
+
+	if len(keys) == 0 {
+		log.Println("no sessions found for user id: ", userId)
+		return nil
+	}
+
+	log.Println("deleting sessions for user id: ", userId)
+
+	err = datastore.DeleteMulti(ctx, keys)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}	

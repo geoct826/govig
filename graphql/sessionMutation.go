@@ -298,3 +298,27 @@ func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ Action strin
 	}
 
 }
+
+func (r *Resolver) SessionsDelete(ctx context.Context, args struct {UserId string}) (bool, error) {
+	functionName := "Sessions Delete By User Id"
+	gaeCtx := service.GetGAEContext(ctx)
+	tranID := service.GetTranID(ctx)
+
+	c := service.ContextDetail{
+		Ctx:          gaeCtx,
+		FunctionName: functionName,
+		TranID:       tranID,
+	}
+
+	service.Logger(&c, "entered")
+
+	service.Logger(&c, "deleting sessions for user id: "+args.UserId)
+
+	err := model.SessionsDeleteByUserId(c.Ctx, args.UserId)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return false, err
+	}		
+
+	return true, nil
+}

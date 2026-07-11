@@ -128,8 +128,18 @@ func (r *Resolver) PersonUpdate(ctx context.Context, args struct {
 		}
 
 		if person.Email != args.Input.Email {
-			service.Logger(&c, "Email mismatch")
-			return nil, errors.New("email mismatch")
+
+			permission, err := model.ScopeGetFromUserId(c.Ctx, "person", userId)
+			if err != nil {
+				service.Logger(&c, err.Error())
+				return nil, err
+			}
+		
+			if permission < 2 {
+				service.Logger(&c, "action not allowed")
+				err := errors.New("action not allowed")
+				return nil, err
+			}
 		}
 
 		if person.FirstName != args.Input.FirstName {

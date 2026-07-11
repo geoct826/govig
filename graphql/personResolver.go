@@ -2,8 +2,8 @@ package graphql
 
 import (
 	"context"
-	"log"
 	"strings"
+	"errors"
 
 	"backend/helper"
 	"backend/model"
@@ -26,6 +26,10 @@ func (r *Resolver) Person(ctx context.Context) (*personDetailResolver, error) {
 
 	service.Logger(&c, "user id: "+userId)
 
+	if userId == "" {	
+		return nil, errors.New("invalid token")
+	}
+
 	personId, err := model.UserGetPersonIdFromUserId(c.Ctx, userId)
 	if err != nil {
 		service.Logger(&c, err.Error())
@@ -46,6 +50,7 @@ func (r *Resolver) Person(ctx context.Context) (*personDetailResolver, error) {
 		email:     person.Email,
 		firstName: person.FirstName,
 		lastName:  person.LastName,
+		currentUserId: userId,
 	}, nil
 }
 
@@ -53,7 +58,7 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 	functionName := "Persons"
 	gaeCtx := service.GetGAEContext(ctx)
 	tranID := service.GetTranID(ctx)
-	//userId := service.GetUserId(ctx)
+	currentUserId := service.GetUserId(ctx)
 
 	c := service.ContextDetail{
 		Ctx:          gaeCtx,
@@ -62,6 +67,18 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 	}
 
 	service.Logger(&c, "entered")
+
+	permission, err := model.ScopeGetFromUserId(c.Ctx, "person", currentUserId)
+	if err != nil {
+		service.Logger(&c, err.Error())
+		return nil, err
+	}
+
+	if permission < 1 {
+		service.Logger(&c, "action not allowed")
+		err := errors.New("action not allowed")
+		return nil, err
+	}
 
 	persons, err := model.PersonsGetAll(c.Ctx)
 	if err != nil {
@@ -88,6 +105,7 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 			firstName: person.FirstName,
 			lastName:  person.LastName,
 			userId:    userId,
+			currentUserId: currentUserId,
 		}
 	}
 
@@ -96,6 +114,7 @@ func (r *Resolver) Persons(ctx context.Context) (*[]*personDetailResolver, error
 
 type personDetailResolver struct {
 	c            service.ContextDetail
+	currentUserId string
 	userId       string
 	personId     string
 	codeId       string
@@ -126,7 +145,6 @@ func (r *personDetailResolver) CodeId() *string {
 }
 
 func (r *personDetailResolver) UserName() *string {
-
 	user, err := model.UserGetUserNameFromPersonId(r.c.Ctx, r.personId)
 	if err != nil {
 		service.Logger(&r.c, err.Error())
@@ -148,18 +166,38 @@ func (r *personDetailResolver) UserId() *string {
 }
 
 func (r *personDetailResolver) SessionCount() int32 {
-	log.Println("userId: ", r.userId)
+	if r.currentUserId != r.userId {
+		permission, err := model.ScopeGetFromUserId(r.c.Ctx, "session", r.currentUserId)
+		if err != nil {
+			service.Logger(&r.c, err.Error())
+			return 0
+		}
+		if permission < 1 {
+			service.Logger(&r.c, "session count not allowed")
+			return 0
+		}
+	}
+
 	sessionCount, err := model.SessionCountByUserId(r.c.Ctx, r.userId)
 	if err != nil {
 		service.Logger(&r.c, err.Error())
 		return 0
 	}
-	log.Println("sessionCount: ", sessionCount)
 	return int32(sessionCount)
 }
 
 func (r *personDetailResolver) Scopes() []*scopeDetailResolver {
-
+	if r.currentUserId != r.userId {
+		permission, err := model.ScopeGetFromUserId(r.c.Ctx, "scope", r.currentUserId)
+		if err != nil {
+			service.Logger(&r.c, err.Error())
+			return nil
+		}
+		if permission < 1 {
+			service.Logger(&r.c, "scopes not allowed")
+			return nil
+		}
+	}
 	scopes, err := model.ScopesGetFromUserId(r.c.Ctx, r.userId)
 	if err != nil {
 		service.Logger(&r.c, err.Error())

@@ -3,7 +3,7 @@ package model
 import (
 	"backend/helper"
 	"context"
-
+	"strings"
 	"google.golang.org/appengine/v2/datastore"
 )
 
@@ -20,7 +20,7 @@ func ScopeSave(ctx context.Context, userId, model string, permission int32) erro
 	scopeItem := &Scope{
 		Id:         helper.FNVHash(userId + "-" + model),
 		UserId:     userId,
-		Model:      model,
+		Model:      strings.ToLower(model),
 		Permission: permission,
 	}
 
@@ -52,4 +52,22 @@ func ScopesGetFromUserId(ctx context.Context, userId string) ([]string, error) {
 	}
 
 	return scopeList, nil
+}
+
+func ScopeGetFromUserId(ctx context.Context, model, userId string) (int32, error) {
+	dbKind := "Scope"
+	q := datastore.NewQuery(dbKind).Filter("UserId =", userId).Filter("Model =", strings.ToLower(model))
+
+	var scopes []*Scope
+	_, err := q.GetAll(ctx, &scopes)
+
+	if err != nil {
+		return 0, err
+	}
+
+	if len(scopes) == 0 {
+		return 0, nil
+	}	
+
+	return scopes[0].Permission, nil
 }
