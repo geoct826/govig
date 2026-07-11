@@ -17,7 +17,7 @@ type Query {
   doubleBassCategories (input: InstrumentSlug!): [DoubleBassCategoryDetail]
   doubleBassExercises: [DoubleBassExerciseDetail]
   doubleBassExerciseByCategory(input: CategoryInput!): [DoubleBassExerciseDetail]
-  xmlFile(input: XmlFileIdInput!): XmlFileDetail
+  xmlFile(fileId: String!): XmlFileDetail
 }
 
 type Mutation {
@@ -32,7 +32,7 @@ type Mutation {
   doubleBassCategoryUpsert (input: DoubleBassCategoryInput!): DoubleBassCategoryDetail
   doubleBassExerciseUpsert (input: DoubleBassExerciseInput!): DoubleBassExerciseDetail
   doubleBassAssignmentUpsert (input: DoubleBassAssignmentInput!): DoubleBassExerciseDetail
-  xmlFileUpload(input: XmlFileUploadInput!): XmlFileUploadDetail
+  xmlFileUpload(input: XmlFileUploadInput!): XmlFileDetail
 }
 
 type HealthDetail {
@@ -86,6 +86,17 @@ type DoubleBassExerciseDetail {
   notes: String!
   xmlId: String!
   categories: [String!]!
+}
+
+type XmlFileDetail {
+  id: String!
+  filename: String!
+  contentBase64: String!
+  contentBytesSize: Int!
+  thumbnailSvgBase64: String!
+  thumbnailBytesSize: Int!
+  createdAt: String!
+  updatedAt: String!
 }
 
 input SessionInput {
@@ -149,25 +160,9 @@ input DoubleBassAssignmentInput {
 }
 
 input XmlFileUploadInput {
+  id: String
   filename: String!
   contentBase64: String!
-}
-
-type XmlFileUploadDetail {
-  id: String!
-  filename: String!
-  byteSize: Int!
-  createdAt: String!
-}
-
-input XmlFileIdInput {
-  id: String!
-}
-
-type XmlFileDetail {
-  id: String!
-  filename: String!
-  contentBase64: String!
-  createdAt: String!
+  thumbnailSvgBase64: String
 }
 `
