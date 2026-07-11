@@ -36,11 +36,12 @@ func (r *Resolver) ScopeCreate(ctx context.Context, args struct {
 		return nil, err
 	}
 
-	if permission < 3 {
+	if permission < 3{
 		service.Logger(&c, "action not allowed")
 		err := errors.New("action not allowed")
 		return nil, err
 	}
+
 
 	if args.Input.UserId == "" {
 		service.Logger(&c, "user id not found")
