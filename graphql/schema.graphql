@@ -1,0 +1,18 @@
+# Platform schema. A domain adds feature/<name>/schema.graphql. See docs/feature.md.
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  health: HealthDetail
+}
+
+type Mutation {
+  health: HealthDetail
+}
+
+type HealthDetail {
+  status: String!
+  time: String!
+}

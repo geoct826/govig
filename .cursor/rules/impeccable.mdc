@@ -1,0 +1,10 @@
+---
+description: Impeccable is Govig's default UI design skill for the Vite app.
+alwaysApply: true
+---
+
+# Impeccable
+
+Before design, redesign, polish, critique, or other visual UI work on the Vite shell, Home docs, Account overlays, or admin pages, follow the `impeccable` skill at `.cursor/skills/impeccable/SKILL.md`.
+
+Product truth is `PRODUCT.md`. The shipped visual system is `DESIGN.md` when present. Ponytail (`AGENTS.md`) still governs change size and scope; Impeccable owns visual craft. Public docs prose still uses `asd-ste100`.

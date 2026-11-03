@@ -1,0 +1,425 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+
+	root, err := findRoot()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "govig: %v\n", err)
+		os.Exit(1)
+	}
+
+	switch os.Args[1] {
+	case "dev":
+		err = runDev(root)
+	case "build":
+		err = runBuild(root)
+	case "deploy":
+		err = runDeploy(root)
+	case "bootstrap-admin":
+		err = runBootstrapAdmin(root, os.Args[2:])
+	case "-h", "--help", "help":
+		usage()
+		return
+	default:
+		fmt.Fprintf(os.Stderr, "govig: unknown command %q\n\n", os.Args[1])
+		usage()
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "govig: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprintf(os.Stderr, `usage: govig <command>
+
+commands:
+  dev               wire features, watch feature schemas, then start the App Engine dev server and the Vite dev server
+  build             wire features, then build the Vite app into dist/app
+  deploy            build the Vite app, then deploy to App Engine (does not bootstrap an admin)
+  bootstrap-admin   create or elevate an admin (--email required; password generated). Local: POST into running govigdev. Prod: --project with ADC.
+`)
+}
+
+func findRoot() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		appYAML := filepath.Join(dir, "app.yaml")
+		pkg := filepath.Join(dir, "package.json")
+		if isFile(appYAML) && isFile(pkg) {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", errors.New("project not found (need app.yaml and package.json)")
+		}
+		dir = parent
+	}
+}
+
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+func generateWire(root string) error {
+	cmd := exec.Command("go", "generate", "./feature")
+	cmd.Dir = root
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	fmt.Println("wiring features")
+	return cmd.Run()
+}
+
+func featureSchemaNames(root string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, "feature"))
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		schema := filepath.Join(root, "feature", entry.Name(), "schema.graphql")
+		if isFile(schema) {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+func sameNames(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func watchFeatureSchemas(ctx context.Context, root string, known []string, interval time.Duration, generate func(string) error) {
+	known = append([]string(nil), known...)
+	var failed []string
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			next, err := featureSchemaNames(root)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "govig: %v\n", err)
+				continue
+			}
+			if sameNames(known, next) || sameNames(failed, next) {
+				continue
+			}
+			if err := generate(root); err != nil {
+				fmt.Fprintf(os.Stderr, "govig: %v\n", err)
+				failed = append([]string(nil), next...)
+				continue
+			}
+			failed = nil
+			known = next
+		}
+	}
+}
+
+func runBuild(root string) error {
+	if err := generateWire(root); err != nil {
+		return err
+	}
+	file, err := loadConfigEnv(root, "prod")
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("npm", "run", "build")
+	cmd.Dir = root
+	cmd.Env = viteEnv(mergeConfig(file, true))
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	fmt.Println("building Vite app into dist/app")
+	return cmd.Run()
+}
+
+func runDeploy(root string) error {
+	if err := runBuild(root); err != nil {
+		return err
+	}
+	if err := ensureProdSecrets(root); err != nil {
+		return err
+	}
+	file, err := loadConfigEnv(root, "prod")
+	if err != nil {
+		return err
+	}
+	vars := mergeConfig(file, false)
+	envFile := filepath.Join(os.TempDir(), "govig-prod-env-vars.yaml")
+	if err := writeEnvVarsYAML(envFile, vars); err != nil {
+		return err
+	}
+	cmd := exec.Command("gcloud", "app", "deploy", "app.yaml", "queue.yaml", "cron.yaml", "--quiet", "--env-vars-file="+envFile)
+	cmd.Dir = root
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	fmt.Println("deploying to App Engine (config/prod.env + env/prod)")
+	return cmd.Run()
+}
+
+func runDev(root string) error {
+	schemas, err := featureSchemaNames(root)
+	if err != nil {
+		return err
+	}
+	if err := generateWire(root); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go watchFeatureSchemas(ctx, root, schemas, time.Second, generateWire)
+
+	server, err := devAppserver()
+	if err != nil {
+		return err
+	}
+	if err := ensureDevSecrets(root); err != nil {
+		return err
+	}
+	file, err := loadConfigEnv(root, "dev")
+	if err != nil {
+		return err
+	}
+	vars := mergeConfig(file, true)
+	// App Engine local file Datastore. Bootstrap posts to this process
+	// (/_local/bootstrap-admin); Cloud emulator attach fails on Python 3.14.
+	args := append([]string{"app.yaml"}, envVarFlags(vars)...)
+	api, err := start("api", root, devPythonEnv(root), append([]string{"python3", server}, args...)...)
+	if err != nil {
+		return err
+	}
+	web, err := start("app", root, viteEnv(vars), "npm", "run", "dev")
+	if err != nil {
+		stopTree(api, syscall.SIGKILL)
+		_ = api.Wait()
+		return err
+	}
+
+	fmt.Println("API   http://localhost:8080")
+	fmt.Println("App   http://localhost:5173")
+	fmt.Println("Admin http://localhost:8000")
+	fmt.Println("Bootstrap: govig bootstrap-admin --email=you@example.com")
+
+	return supervise(api, web)
+}
+
+func ensureDevSecrets(root string) error {
+	dir := filepath.Join(root, "env", "dev")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := migrateSecretFile(filepath.Join(root, "env", "private.key"), filepath.Join(dir, "private.key")); err != nil {
+		return err
+	}
+	if err := migrateSecretFile(filepath.Join(root, "env", "public.key"), filepath.Join(dir, "public.key")); err != nil {
+		return err
+	}
+	if err := migrateSecretFile(filepath.Join(root, "secrets", "task_queue_secret"), filepath.Join(dir, "task_queue_secret")); err != nil {
+		return err
+	}
+	if err := migrateSecretFile(filepath.Join(root, "secrets", "smtp2go_api_key"), filepath.Join(dir, "smtp2go_api_key")); err != nil {
+		return err
+	}
+	if err := ensureSecretFile(filepath.Join(dir, "task_queue_secret"), "govig-dev-task-secret\n"); err != nil {
+		return err
+	}
+	return ensureSecretFile(filepath.Join(dir, "bootstrap_secret"), "govig-dev-bootstrap-secret\n")
+}
+
+func ensureSecretFile(path, contents string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return os.WriteFile(path, []byte(contents), 0o600)
+}
+
+func ensureProdSecrets(root string) error {
+	dir := filepath.Join(root, "env", "prod")
+	for _, name := range []string{"private.key", "public.key"} {
+		path := filepath.Join(dir, name)
+		if !isFile(path) {
+			return fmt.Errorf("missing %s (create JWT keys under env/prod/)", path)
+		}
+	}
+	return nil
+}
+
+func migrateSecretFile(oldPath, newPath string) error {
+	if _, err := os.Stat(newPath); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	b, err := os.ReadFile(oldPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(newPath), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(newPath, b, 0o600)
+}
+
+func devAppserver() (string, error) {
+	if path := os.Getenv("GOVIG_DEV_APPSERVER"); path != "" {
+		return path, nil
+	}
+	if path, err := exec.LookPath("dev_appserver.py"); err == nil {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(home, "google-cloud-sdk", "bin", "dev_appserver.py")
+	if isFile(path) {
+		return path, nil
+	}
+	return "", errors.New("dev_appserver.py not found; set GOVIG_DEV_APPSERVER or install the Cloud SDK")
+}
+
+func devPythonEnv(root string) []string {
+	dir := filepath.Join(root, "dev", "python")
+	const key = "PYTHONPATH="
+	merged := dir
+	env := os.Environ()
+	out := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if strings.HasPrefix(entry, key) {
+			merged = dir + string(os.PathListSeparator) + entry[len(key):]
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, key+merged)
+}
+
+func start(name, dir string, env []string, args ...string) (*exec.Cmd, error) {
+	cmd := exec.Command(args[0], args[1:]...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
+	cmd.Env = env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start %s: %w", name, err)
+	}
+	go prefix(name, stdout)
+	go prefix(name, stderr)
+	return cmd, nil
+}
+
+func prefix(name string, r io.Reader) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		fmt.Printf("[%s] %s\n", name, scanner.Text())
+	}
+}
+
+func supervise(cmds ...*exec.Cmd) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	done := make(chan error, len(cmds))
+	for _, cmd := range cmds {
+		cmd := cmd
+		go func() { done <- cmd.Wait() }()
+	}
+
+	var first error
+	exited := 0
+	select {
+	case <-ctx.Done():
+		fmt.Fprintln(os.Stderr, "\nstopping")
+	case err := <-done:
+		exited++
+		first = err
+	}
+
+	for _, cmd := range cmds {
+		stopTree(cmd, syscall.SIGINT)
+	}
+
+	timeout := time.NewTimer(5 * time.Second)
+	defer timeout.Stop()
+	for exited < len(cmds) {
+		select {
+		case <-done:
+			exited++
+		case <-timeout.C:
+			for _, cmd := range cmds {
+				stopTree(cmd, syscall.SIGKILL)
+			}
+			for exited < len(cmds) {
+				<-done
+				exited++
+			}
+		}
+	}
+	if first != nil && ctx.Err() == nil {
+		return first
+	}
+	return nil
+}
+
+func stopTree(cmd *exec.Cmd, sig syscall.Signal) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	_ = syscall.Kill(-cmd.Process.Pid, sig)
+}

@@ -1,48 +1,13 @@
-# See http://help.github.com/ignore-files/ for more about ignoring files.
-
 # Compiled output
 /dist
-/tmp
-/out-tsc
-/bazel-out
+*.exe
+*.test
+*.out
+
+# External packages
+node_modules
+
+# Local credentials (JWT keys and API secrets per environment)
 /env
 /secrets
-
-# Node
-app/node_modules
-/doubleness-app2025oct/
-/webassembly-test/
-npm-debug.log
-yarn-error.log
-
-# IDEs and editors
-.idea/
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
-
-# Visual Studio Code
-/.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-.history/*
-
-# Miscellaneous
-app/.angular
-app/.angular/cache
-app/.sass-cache/
-app/connect.lock
-app/coverage
-app/libpeerconnection.log
-app/testem.log
-app/typings
-
-# System files
-.DS_Store
-Thumbs.db
-
+__pycache__/

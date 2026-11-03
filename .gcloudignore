@@ -1,26 +1,45 @@
-# This file specifies files that are *not* uploaded to Google Cloud
-# using gcloud. It follows the same syntax as .gitignore, with the addition of
-# "#!include" directives (which insert the entries of the given .gitignore-style
-# file at that point).
+# Uploaded to App Engine: the Go service, files it reads or embeds,
+# and the built Vite app in dist/app. Vite source stays here.
 #
-# For more information, run:
-#   $ gcloud topic gcloudignore
-#
+# https://cloud.google.com/sdk/gcloud/reference/topic/gcloudignore
+
 .gcloudignore
-# If you would like to upload your .git directory, .gitignore file or files
-# from your .gitignore file, remove the corresponding line
-# below:
 .git
 .gitignore
 
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-# Test binary, build with `go test -c`
-*.test
-# Output of the go coverage tool, specifically when used with LiteIDE
-*.out
-l
+# Vite source and tooling
+node_modules/
+src/
+public/
+*.tsx
+*.ts
+*.css
+*.md
+*.svg
+index.html
+package.json
+package-lock.json
+eslint.config.js
+components.json
+tsconfig.json
+tsconfig.app.json
+tsconfig.node.json
+.prettierrc
+.prettierignore
+NOTICE
+
+# Not part of the App Engine service
+docs/
+.cursor/
+cmd/
+dev/
+__pycache__/
+*.pyc
+*_test.go
+
+# Dev secrets must not ship with prod. env/prod/ is uploaded.
+env/dev/
+secrets/
+
+# The rules above also match files inside the built app. Put that back.
+!dist/**

@@ -1,0 +1,19 @@
+queue:
+- name: default
+  rate: 5/s
+  bucket_size: 5
+  retry_parameters:
+    # Retry count only. Also setting task_age_limit keeps the task until both limits are exhausted.
+    task_retry_limit: 5
+    min_backoff_seconds: 10
+    max_backoff_seconds: 200
+    max_doublings: 4
+
+- name: email
+  rate: 5/s
+  bucket_size: 5
+  retry_parameters:
+    task_retry_limit: 5
+    min_backoff_seconds: 10
+    max_backoff_seconds: 200
+    max_doublings: 4

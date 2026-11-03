@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Govig — Man-Machine Grid</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1440px;height:900px;overflow:hidden;background:#0a0a0a;color:#f5f5f5;font-family:"Arial Narrow",Arial,sans-serif}
+  .rule{position:absolute;top:0;left:0;right:0;height:8px;background:#e10600}
+  .grid{position:absolute;inset:48px;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(8,1fr);gap:0}
+  .brand{grid-column:1/5;grid-row:1/2;font-size:56px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;align-self:end}
+  .offer{grid-column:1/6;grid-row:2/3;font-size:20px;letter-spacing:.04em;color:#ffcc00;max-width:420px}
+  .mod{border:2px solid #f5f5f5;display:flex;flex-direction:column;justify-content:center;padding:24px;position:relative}
+  .mod::after{content:"";position:absolute;width:40px;height:2px;background:#e10600;right:-42px;top:50%}
+  .m1{grid-column:1/4;grid-row:4/6}.m2{grid-column:5/8;grid-row:4/6}.m3{grid-column:9/12;grid-row:4/6}
+  .m1::after{right:-52px;width:48px}.m2::after{right:-52px;width:48px}.m3::after{display:none}
+  .mod b{font-size:12px;letter-spacing:.2em;color:#00a651;margin-bottom:8px}.mod span{font-size:28px;letter-spacing:.06em;text-transform:uppercase}
+  .cta{grid-column:9/13;grid-row:7/8;background:#00a651;color:#0a0a0a;border:0;font-size:22px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+</style>
+</head>
+<body>
+  <div class="rule"></div>
+  <div class="grid">
+    <div class="brand">Govig</div>
+    <p class="offer">Agentic development of full-function SPAs — wired as one machine.</p>
+    <div class="mod m1"><b>01</b><span>Shell</span></div>
+    <div class="mod m2"><b>02</b><span>Features</span></div>
+    <div class="mod m3"><b>03</b><span>GraphQL</span></div>
+    <button class="cta">Get started</button>
+  </div>
+</body>
+</html>

@@ -2,6 +2,7 @@ package helper
 
 import (
 	"encoding/base64"
+	"errors"
 	"hash/fnv"
 	"strconv"
 
@@ -14,9 +15,15 @@ func FNVHash(s string) string {
 	return strconv.FormatUint(h.Sum64(), 10)
 }
 
-func CryptHash(s string) string {
-	h, _ := bcrypt.GenerateFromPassword([]byte(s), bcrypt.DefaultCost)
-	return string(h)
+func CryptHash(s string, cost int) (string, error) {
+	h, err := bcrypt.GenerateFromPassword([]byte(s), cost)
+	if err != nil {
+		return "", err
+	}
+	if len(h) == 0 {
+		return "", errors.New("empty password hash")
+	}
+	return string(h), nil
 }
 
 func Base64Encode(s string) string {

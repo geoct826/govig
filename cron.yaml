@@ -1,0 +1,4 @@
+cron:
+- description: "Delete expired sessions and email verification tokens"
+  url: /tasks/expire-tokens
+  schedule: every 24 hours

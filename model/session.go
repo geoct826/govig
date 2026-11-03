@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"sort"
 	"time"
-	"log"
-	"backend/helper"
+
+	"github.com/geoct826/govig/cache"
+	"github.com/geoct826/govig/helper"
+	"github.com/geoct826/govig/variables"
 
 	"golang.org/x/crypto/bcrypt"
 	"google.golang.org/appengine/v2/datastore"
 )
-
-const REFRESH_TOKEN_EXPIRATION_HOURS = 168
 
 type Session struct {
 	Token         string    `datastore:"Token"`
@@ -26,10 +27,15 @@ func SessionSave(ctx context.Context, userId string) (string, string, time.Time,
 	dbKind := "Session"
 
 	currentTime := time.Now()
+	if err := trimLiveSessions(ctx, userId, currentTime); err != nil {
+		return "", "", time.Time{}, err
+	}
 	sessionId := base64.StdEncoding.EncodeToString([]byte(userId + "/" + currentTime.Format(time.RFC3339)))
-	expiresAt := currentTime.Add(REFRESH_TOKEN_EXPIRATION_HOURS * time.Hour)
-	token := helper.CryptHash(sessionId)
-	encodedToken := base64.StdEncoding.EncodeToString([]byte(token))
+	expiresAt := currentTime.Add(variables.RefreshSessionLifetime)
+	encodedToken, err := encodedSessionToken(sessionId)
+	if err != nil {
+		return "", "", time.Time{}, err
+	}
 
 	sessionItem := &Session{
 		Token:         encodedToken,
@@ -39,86 +45,150 @@ func SessionSave(ctx context.Context, userId string) (string, string, time.Time,
 		UpdatedTime:   currentTime,
 	}
 
-	key := datastore.NewKey(ctx, dbKind, sessionId, 0, nil)
-
-	if _, err := datastore.Put(ctx, key, sessionItem); err != nil {
+	if err := putByID(ctx, dbKind, sessionId, sessionItem); err != nil {
 		return "", "", time.Time{}, err
 	}
 
 	return encodedToken, sessionId, expiresAt, nil
 }
 
-func SessionCheck(ctx context.Context, sessionId, sessionToken string) error {
-	dbKind := "Session"
+type SessionState int
 
-	decodedSessionToken, err := base64.StdEncoding.DecodeString(sessionToken)
-	if err != nil {
-		return err
-	}
+const (
+	SessionCurrent SessionState = iota
+	SessionDrop
+	SessionStale
+	SessionUnavailable
+)
 
-	err = bcrypt.CompareHashAndPassword(decodedSessionToken, []byte(sessionId))
-	if err != nil {
-		return err
-	}
+var ErrSessionUnavailable = errors.New("session store unavailable")
 
-	q := datastore.NewQuery(dbKind).Filter("Token =", sessionToken).Filter("ExpiresAt >", time.Now()).KeysOnly()
-
-	keys, err := q.GetAll(ctx, nil)
-	if err != nil {
-		return err
-	}
-
-	if len(keys) == 0 {
-		return errors.New("no sessions found for user id")
-	}
-
-	for _, key := range keys {
-		if key.StringID() == sessionId {
-			return nil
+func SessionCheck(ctx context.Context, sessionId, sessionToken string) (SessionState, error) {
+	var row Session
+	if err := getByID(ctx, "Session", sessionId, &row); err != nil {
+		if errors.Is(err, datastore.ErrNoSuchEntity) {
+			return SessionDrop, nil
 		}
+		return SessionUnavailable, err
 	}
-
-	return errors.New("session token does not match")
+	return classifySession(sessionId, sessionToken, &row, time.Now()), nil
 }
 
-func SessionUpdate(ctx context.Context, userId string, generatedTime time.Time, sessionId string) (string, time.Time, error) {
+func classifySession(sessionId, presented string, row *Session, now time.Time) SessionState {
+	if row == nil || !row.ExpiresAt.After(now) {
+		return SessionDrop
+	}
+	if presented == row.Token {
+		return SessionCurrent
+	}
+	if sessionSecretMatches(sessionId, presented) {
+		return SessionStale
+	}
+	return SessionDrop
+}
+
+func encodedSessionToken(sessionId string) (string, error) {
+	token, err := helper.CryptHash(sessionId, bcrypt.DefaultCost)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString([]byte(token)), nil
+}
+
+func sessionSecretMatches(sessionId, presented string) bool {
+	decoded, err := base64.StdEncoding.DecodeString(presented)
+	if err != nil {
+		return false
+	}
+	return bcrypt.CompareHashAndPassword(decoded, []byte(sessionId)) == nil
+}
+
+func SessionUpdate(ctx context.Context, userId string, sessionId string) (string, time.Time, error) {
 	dbKind := "Session"
 
 	currentTime := time.Now()
-	expiresAt := currentTime.Add(REFRESH_TOKEN_EXPIRATION_HOURS * time.Hour)
-	newToken := helper.CryptHash(sessionId)
-
-	encodedToken := base64.StdEncoding.EncodeToString([]byte(newToken))
-
-	sessionItem := &Session{
-		Token:         encodedToken,
-		UserId:        userId,
-		GeneratedTime: generatedTime,
-		ExpiresAt:     expiresAt,
-		UpdatedTime:   currentTime,
+	var existing Session
+	if err := getByID(ctx, dbKind, sessionId, &existing); err != nil {
+		return "", time.Time{}, err
 	}
-
-	key := datastore.NewKey(ctx, dbKind, sessionId, 0, nil)
-
-	if _, err := datastore.Put(ctx, key, sessionItem); err != nil {
+	if existing.UserId != userId || !existing.ExpiresAt.After(currentTime) {
+		return "", time.Time{}, errors.New("session token does not match")
+	}
+	encodedToken, err := encodedSessionToken(sessionId)
+	if err != nil {
 		return "", time.Time{}, err
 	}
 
-	return encodedToken, expiresAt, nil
+	sessionItem := &Session{
+		Token:         encodedToken,
+		UserId:        existing.UserId,
+		GeneratedTime: existing.GeneratedTime,
+		ExpiresAt:     existing.ExpiresAt,
+		UpdatedTime:   currentTime,
+	}
+
+	if err := putByID(ctx, dbKind, sessionId, sessionItem); err != nil {
+		return "", time.Time{}, err
+	}
+
+	return encodedToken, existing.ExpiresAt, nil
+}
+
+func trimLiveSessions(ctx context.Context, userId string, now time.Time) error {
+	q := datastore.NewQuery("Session").Filter("UserId =", userId)
+	var rows []*Session
+	keys, err := q.GetAll(ctx, &rows)
+	if err != nil {
+		return err
+	}
+	var drop []*datastore.Key
+	var dropIds []string
+	for _, index := range sessionTrimIndexes(rows, variables.RefreshSessionLimit, now) {
+		drop = append(drop, keys[index])
+		dropIds = append(dropIds, keys[index].StringID())
+	}
+	if len(drop) == 0 {
+		return nil
+	}
+	if err := cache.ForgetAccessSessions(ctx, dropIds); err != nil {
+		return err
+	}
+	return datastore.DeleteMulti(ctx, drop)
+}
+
+func sessionTrimIndexes(rows []*Session, limit int, now time.Time) []int {
+	if limit < 1 {
+		limit = 1
+	}
+	type live struct {
+		at time.Time
+		i  int
+	}
+	var open []live
+	for i, row := range rows {
+		if row != nil && row.ExpiresAt.After(now) {
+			open = append(open, live{at: row.GeneratedTime, i: i})
+		}
+	}
+	if len(open) < limit {
+		return nil
+	}
+	sort.SliceStable(open, func(a, b int) bool {
+		return open[a].at.Before(open[b].at)
+	})
+	extra := len(open) - (limit - 1)
+	indexes := make([]int, extra)
+	for n := 0; n < extra; n++ {
+		indexes[n] = open[n].i
+	}
+	return indexes
 }
 
 func SessionDelete(ctx context.Context, sessionId string) error {
-	dbKind := "Session"
-
-	// Create a datastore key from the sessionKey string ID
-	key := datastore.NewKey(ctx, dbKind, sessionId, 0, nil)
-
-	// Delete the entity
-	if err := datastore.Delete(ctx, key); err != nil {
+	if err := cache.ForgetAccessSession(ctx, sessionId); err != nil {
 		return err
 	}
-
-	return nil
+	return deleteByID(ctx, "Session", sessionId)
 }
 
 func SessionCountByUserId(ctx context.Context, userId string) (int, error) {
@@ -138,26 +208,46 @@ func SessionsDeleteByUserId(ctx context.Context, userId string) error {
 	dbKind := "Session"
 
 	q := datastore.NewQuery(dbKind).Filter("UserId =", userId).KeysOnly()
-	log.Println("query: ", q)
-
 	keys, err := q.GetAll(ctx, nil)
 	if err != nil {
 		return err
 	}
-
-	log.Println("keys: ", keys)
-
 	if len(keys) == 0 {
-		log.Println("no sessions found for user id: ", userId)
 		return nil
 	}
-
-	log.Println("deleting sessions for user id: ", userId)
-
-	err = datastore.DeleteMulti(ctx, keys)
-	if err != nil {
+	ids := make([]string, len(keys))
+	for i, key := range keys {
+		ids[i] = key.StringID()
+	}
+	if err := cache.ForgetAccessSessions(ctx, ids); err != nil {
 		return err
 	}
+	return datastore.DeleteMulti(ctx, keys)
+}
 
-	return nil
-}	
+// SessionsDeleteExpired removes up to limit Session rows with ExpiresAt <= now
+// and drops their access grants. limit <= 0 means 200.
+func SessionsDeleteExpired(ctx context.Context, now time.Time, limit int) (int, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	q := datastore.NewQuery("Session").Filter("ExpiresAt <=", now).KeysOnly().Limit(limit)
+	keys, err := q.GetAll(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	if len(keys) == 0 {
+		return 0, nil
+	}
+	ids := make([]string, len(keys))
+	for i, key := range keys {
+		ids[i] = key.StringID()
+	}
+	if err := cache.ForgetAccessSessions(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := datastore.DeleteMulti(ctx, keys); err != nil {
+		return 0, err
+	}
+	return len(keys), nil
+}

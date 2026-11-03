@@ -1,0 +1,83 @@
+# Feature registration
+
+A domain is a folder. The platform mounts the folders it finds. Adding one does not edit `main.go`, `graphql/schema.graphql`, `src/App.tsx`, or `src/components/shell/product-shell.tsx`.
+
+Account and Home are the domains that exist today. Home owns the public documentation pages (Welcome and related routes). It has no schema slice and no tasks. Account owns the Account feature overview, account dialogs, and the Accounts **admin** page (`/persons`).
+
+## What a domain owns
+
+```text
+feature/<name>/schema.graphql   schema slice
+feature/<name>/resolver.go      Resolver type, its methods, and the embedded schema
+feature/<name>/scopes.go        scope model names this domain checks (var Scopes)
+feature/<name>/tasks.go         Mount registers task paths
+feature/<name>/task/            one file per handler, plus shared helpers for that domain
+feature/<name>/store/           kinds, limits, and copy only that domain uses
+feature/<name>/page.tsx         shell page component, when the domain has one
+feature/<name>/mount.tsx        registers that page, an optional dialog, and overlay paths
+feature/<name>/admin-page.tsx   admin screen (sidebar Admin section when scope allows)
+feature/<name>/header.tsx       header items, when the domain has any
+feature/<name>/forms/           dialogs for that domain
+src/                             Vite shell and client
+```
+
+`<name>` is the directory name, and the Go package name when the domain has Go files. A domain that joins the API declares `type Resolver struct{}`, `var Schema string` (the embed of `schema.graphql`), `var Scopes []string` (scope model names that domain uses with `require` / `scopeAllows`), and `func Mount(mux *http.ServeMux)`. A domain with no scope checks still exports `Scopes` (empty is fine). A domain with no tasks leaves `Mount` empty. A page-only domain has no Go files. The wire includes a folder only when `schema.graphql` is present. Methods of `Resolver` are the GraphQL fields. Handlers live in the `task` subpackage so the resolver package can import their paths. `Mount` registers those paths, wrapped with `service.Middleware`. Kinds a second domain would look up by user id stay in `model/`. Account keeps email-verification links, password hashes, mail copy, and its limits in `store`. `Person`, `User`, `Session`, `Scope`, and the rate counter stay in `model/`. Refresh-session limits stay in `variables/limits.go`.
+
+`go generate ./feature` writes `feature/wire_gen.go`. That file is committed. It concatenates each `Schema`, concatenates each `Scopes` into `ScopeModels`, registers that catalog with `model.SetKnownScopeModels` on init, wraps each `Resolver` so two types named `Resolver` can both be embedded, and calls each `Mount`. `govig dev` and `govig build` run the generate step before the app starts. While `govig dev` is running, it watches `feature/*/schema.graphql` and generates again when a domain folder is added or removed. The dev server rebuilds when `wire_gen.go` changes. Editing a schema that is already wired does not generate again.
+
+## Scope catalog
+
+Each wired domain lists the scope **model** names it authorizes on (for account: `person`, `session`, `scope`). `feature.ScopeModels()` is the full catalog. `model.ScopeSave` / `scopeCreate` reject a model that is not in that list (`unknown scope model`). Adding an Event domain that checks `require(..., "event", ...)` means exporting `var Scopes = []string{"event"}` in that package and regenerating the wire **before** that call; do not hand-edit a central allowlist in `main`. Permission levels are `PermNone` (0), `PermRead` (1), `PermWrite` (2), and `PermAdmin` (3). `ScopeSave` rejects any other int (`invalid scope permission`). Resolver helper habits and first-admin bootstrap are `docs/authorization.md`.
+
+`feature.Schema` parses in `main` against `feature.Root`. `feature.MountTasks` runs before the SPA route. A task path that is not mounted falls through to `spaHandler`, gets `index.html`, and returns 200 without doing the work.
+
+`service.Enqueue` and `service.DeleteTask` take a queue name. `queue.yaml` defines `default` and `email`, each at `5/s` with the same retries. Account mail passes `service.QueueEmail`: register, resend, invite, password reset, email change, and the old-address notice. `DeleteTask` uses that same queue, because a task name belongs to the queue it was added to. `service.QueueDefault` stays for work that is not mail. A new task on an existing queue does not edit `queue.yaml`. Schedules are `cron.yaml` (`docs/cron.md`). The queue details are `docs/task-queue.md`.
+
+## Page mount
+
+A domain registers its screens in `feature/<name>/mount.tsx`. `src/domain-mounts.ts` loads `feature/*/mount.tsx`. The shell adds each `page` and each entry in `pages` to the list. `App.tsx` renders each `Dialog`.
+
+`page` / each `pages[]` entry is `{ path, label, order, Page }`. Optional `section` is a non-link sidebar group label; pages that share a section stay together. The sidebar nests a page under another page in the same section when its path is a registered parent path plus `/…` (for example `/docs/guide` under `/docs` when both are registered). Export `pages` when a domain registers more than one product page; keep `page` for a single page. `signedIn: true` sends an anonymous viewer to `/sign-in` and remembers this page so the dialog closes back here. The shell asks `person` (and refreshes the cookie if needed) before it renders that page. A lower `order` sits higher in the list. The path breaks a tie. Home owns the public documentation routes via `pages` in `feature/home/mount.tsx` (`docs/public-docs.md`). Account is `/account` with `order` `60`. Those pages stay public. When `GA_MEASUREMENT_ID` is set, public paths (and account overlays) get a GA4 page view; signed-in product pages and admin pages do not (`docs/analytics.md`). Public copy on Home and Account follows the `asd-ste100` skill (`.cursor/skills/asd-ste100`).
+
+`Dialog` and `overlayPaths` are optional. Account's dialog is the sign-in, register, and profile forms, and those paths are its overlay paths. The dialog components stay in `feature/<name>/forms/`. The shell remembers the page under a dialog, keeps it highlighted, and the dialog closes back to it. A direct visit, with nothing remembered, uses Home.
+
+In-app moves use client navigation (`docs/navigation.md`). Same-origin `<a>` clicks and `navigate()` update the path without a full document reload.
+
+## Admin page mount
+
+A domain admin screen is `feature/<name>/admin-page.tsx`. `src/domain-mounts.ts` loads `feature/*/admin-page.tsx`. It exports `{ path, label, order, Page, scopeModel, scopeMin }`. When the signed-in caller has `scopeModel` permission at least `scopeMin`, the shell shows an **Admin** section at the **top** of the product sidebar and lists that page there. The section is omitted when no admin page is allowed. Opening an admin URL still requires sign-in; below `scopeMin` the shell shows `action not allowed`. Account’s Accounts page is `/persons`, `scopeModel` `person`, `scopeMin` PermRead (`1`). Permission meaning for Accounts and first-admin bootstrap: `docs/authorization.md`.
+
+## Header mount
+
+A domain header is `feature/<name>/header.tsx`. It exports `Header`, `place`, and `order`. `src/domain-mounts.ts` loads `feature/*/header.tsx`. The Govig link stays on the left and is not a domain header. Admin links live in the sidebar Admin section, not in the header.
+
+`place` is `middle` or `right`. In the middle, a lower `order` sits further left. On the right, a lower `order` sits further right, so `0` is the rightmost item and `1` is to its left. The feature folder name breaks a tie, with the earlier name further left. Account's header is the sign-in cluster, `place` `right`, `order` `0`.
+
+## Schema slices
+
+`graphql/schema.graphql` declares `schema { query: Query, mutation: Mutation }`, `Query.health`, `Mutation.health`, and `HealthDetail`. Both health fields use `graphql.Resolver.Health`. Domain files do not repeat those.
+
+A domain adds query fields with `extend type Query` and mutation fields with `extend type Mutation`. A domain does not declare `type Mutation` or `extend schema`.
+
+`feature.Schema` places `extend` blocks after every type definition, so a slice that only extends `Mutation` still parses when its directory name sorts first. Descriptions in a feature schema do not contain `{` or `}`.
+
+The Vite client is generated from `graphql/schema.graphql` and `feature/*/schema.graphql` (`codegen.ts`). `npm run dev` generates it, then keeps codegen watching those files and the operation documents. Vite reloads the generated client. A document that names a field the composed schema does not have fails that generation.
+
+## Collection queries
+
+A query that returns the rows of a kind is a page. The GraphQL field takes `limit` and `cursor` and returns a type with `items` and `nextCursor`. An empty `nextCursor` means this page is the last. Omit `limit`, or pass a value below 1, and the size is `variables.PageLimitDefault` (25). A limit above `variables.PageLimitMax` (100) is cut to 100. A cursor that does not decode returns `invalid cursor`.
+
+Order the query by a stable property, then `__key__`. Add that index above the `AUTOGENERATED` marker in `index.yaml`. Call `model.ApplyPage`, then `model.ReadPage`. `persons` does this in `model.PersonsPage`. Do not call `GetAll` on a kind with no limit.
+
+When the page needs a related entity and the key name is already known, load those keys with one `GetMulti`. `model.UsersByPersonId` does this for the user id on each person. The user key name is `personId-personId`, the same name `UserSave` writes. A missing entity leaves that value empty. Do not query once per row.
+
+A lookup for one parent, such as the sessions for one user, is not this page.
+
+## Adding a domain
+
+1. Add `feature/<name>/`. Add `schema.graphql`, `resolver.go`, `scopes.go` (`var Scopes`), and `tasks.go` when the domain joins the API. Handlers go in `feature/<name>/task/`. Mail uses `service.QueueEmail`; other work uses `service.QueueDefault`. List every scope model name that domain will check in `Scopes` before the first call.
+2. Follow the same-PR auth checklist in `docs/authorization.md` (root-field class, scope helpers, `service.Fail`).
+3. Add `feature/<name>/mount.tsx`. Export `page` or `pages` (with `order`; optional `section`; `signedIn: true` when required), optional `Dialog` / `overlayPaths`, optional `admin-page.tsx`, optional `header.tsx`. Home registers documentation routes via `pages`. Account is `/account` order `60` with sign-in dialogs; Account’s header is `right` order `0`.
+4. Leave `govig dev` running so wiregen and codegen pick up the folder. Vite globs load `mount.tsx`, `admin-page.tsx`, and `header.tsx` without editing `App.tsx` or the shell.
+
+Do not edit `main.go`, `graphql/schema.graphql`, `App.tsx`, or `product-shell.tsx`. Do not add a sample domain to prove the seam. Account is the in-memory and dstest proof. A kind that Puts or pages gets a `dstest` test (`docs/testing.md`). New tasks: `docs/task-queue.md`.

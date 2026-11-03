@@ -4,19 +4,11 @@ import (
 	"context"
 	"time"
 
-	"backend/service"
+	"github.com/geoct826/govig/service"
 )
 
 func (r *Resolver) Health(ctx context.Context) *healthDetailResolver {
-	functionName := "Health"
-	gaeCtx := service.GetGAEContext(ctx)
-	tranID := service.GetTranID(ctx)
-
-	c := service.ContextDetail{
-		Ctx:          gaeCtx,
-		FunctionName: functionName,
-		TranID:       tranID,
-	}
+	c := newContext(ctx, "Health")
 
 	service.Logger(&c, "entered")
 

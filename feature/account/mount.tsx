@@ -1,0 +1,13 @@
+import { AccountPage } from "./page"
+import { AccountModal, accountFormPaths } from "./forms/account-modal"
+
+export const page = {
+  path: "/account",
+  label: "Account",
+  order: 60,
+  Page: AccountPage,
+}
+
+export const overlayPaths = new Set(accountFormPaths)
+
+export const Dialog = AccountModal

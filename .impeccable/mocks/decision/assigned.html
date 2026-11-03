@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Govig — Annotated Agent Brief</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1440px;height:900px;overflow:hidden;background:#f4f1ea;color:#0b1f33;font-family:Georgia,"Times New Roman",serif}
+  .sheet{position:relative;width:100%;height:100%;padding:48px 56px}
+  .top{display:flex;justify-content:space-between;align-items:flex-start}
+  .brand{font-size:64px;font-weight:700;letter-spacing:-0.02em;line-height:1}
+  .offer{margin-top:12px;font-size:22px;max-width:420px;line-height:1.35;color:#2a6f97}
+  .health{font-family:ui-monospace,monospace;font-size:13px;color:#2a6f97;text-align:right}
+  .plan{position:absolute;left:56px;right:56px;top:200px;bottom:80px;border:1.5px solid #2a6f97;border-radius:0 120px 0 0}
+  .arc{position:absolute;inset:-2px;border:2px solid #0b1f33;border-radius:0 140px 0 0;pointer-events:none;opacity:.35}
+  .zone{position:absolute;border:1px dashed #2a6f97;padding:16px 18px;background:rgba(244,241,234,.92)}
+  .zone b{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:#2a6f97;margin-bottom:6px}
+  .zone span{font-size:28px;font-weight:700}
+  .z1{left:40px;top:40px;width:280px}.z2{left:360px;top:50px;width:300px}.z3{left:720px;top:40px;width:280px}.z4{left:40px;top:260px;width:400px}
+  .line{position:absolute;height:2px;background:#2a6f97;opacity:.7}
+  .l1{left:320px;top:110px;width:40px}.l2{left:660px;top:110px;width:60px}.l3{left:240px;top:200px;width:2px;height:60px;background:#c45c26}
+  .cta{position:absolute;right:72px;bottom:48px;background:#c45c26;color:#f4f1ea;font-size:28px;font-weight:700;padding:18px 36px;border:0;transform:rotate(-2deg);box-shadow:8px 8px 0 #0b1f33}
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="top">
+      <div>
+        <div class="brand">Govig</div>
+        <p class="offer">A modern platform for agentic development of full-function SPAs.</p>
+      </div>
+      <div class="health">graphql · ok<br/>session · anonymous<br/>shell · live</div>
+    </div>
+    <div class="plan">
+      <div class="arc"></div>
+      <div class="zone z1"><b>01 Shell</b><span>One product chrome</span></div>
+      <div class="line l1"></div>
+      <div class="zone z2"><b>02 Features</b><span>Extensible domains</span></div>
+      <div class="line l2"></div>
+      <div class="zone z3"><b>03 GraphQL</b><span>App Engine API</span></div>
+      <div class="line l3"></div>
+      <div class="zone z4"><b>04 Account</b><span>People, sessions, admin</span></div>
+      <button class="cta">Get started</button>
+    </div>
+  </div>
+</body>
+</html>

@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"log"
 	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
 
 	gographql "github.com/graph-gophers/graphql-go"
 	"github.com/graph-gophers/graphql-go/relay"
 
-	"backend/graphql"
-	"backend/service"
+	"github.com/geoct826/govig/feature"
+	"github.com/geoct826/govig/service"
 
 	"google.golang.org/appengine/v2"
 )
@@ -18,10 +22,11 @@ var schema *gographql.Schema
 
 func main() {
 	if err := service.InitJWTKeys(); err != nil {
-		fmt.Printf("Warning: Failed to initialize JWT keys: %v\n", err)
+		service.Event(nil, "CRITICAL", "jwt.keys", "failed to initialize JWT keys: "+err.Error())
+		log.Fatal(err)
 	}
 
-	schema = gographql.MustParseSchema(graphql.Schema, &graphql.Resolver{})
+	schema = gographql.MustParseSchema(feature.Schema(), feature.Root())
 
 	relayHandler := &relay.Handler{Schema: schema}
 	graphqlHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,25 +36,26 @@ func main() {
 		relayHandler.ServeHTTP(w, r.WithContext(ctx))
 	})
 
-	http.Handle("/graphql", service.Middleware(graphqlHandler))
-	// Exact /admin and any /admin/* path serve the Angular admin-app SPA (client-side routing).
-	http.Handle("/admin", service.Middleware(http.HandlerFunc(angularAppHandler)))
-	http.Handle("/admin/", service.Middleware(http.HandlerFunc(angularAppHandler)))
-	http.HandleFunc("/graphiql", graphiQLHandler)
-
-	http.Handle("/", service.Middleware(http.HandlerFunc(webassemblyTestHandler)))
+	http.Handle("/graphql", service.Middleware(service.GraphQLAuth(feature.ClassifyRoot, graphqlHandler)))
+	feature.MountTasks(http.DefaultServeMux)
+	http.Handle("/", service.Middleware(http.HandlerFunc(spaHandler)))
 
 	appengine.Main()
 }
 
-func angularAppHandler(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, "dist/admin-app/browser/index.html")
-}
-
-func webassemblyTestHandler(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, "dist/react-test/index.html")
-}
-
-func graphiQLHandler(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, "dist/graphiql.html")
+func spaHandler(w http.ResponseWriter, r *http.Request) {
+	const root = "dist/app"
+	if r.URL.Path != "/" {
+		rel := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		candidate := filepath.Join(root, filepath.FromSlash(rel))
+		cleanRoot := filepath.Clean(root)
+		clean := filepath.Clean(candidate)
+		if clean == cleanRoot || strings.HasPrefix(clean, cleanRoot+string(os.PathSeparator)) {
+			if info, err := os.Stat(clean); err == nil && !info.IsDir() {
+				http.ServeFile(w, r, clean)
+				return
+			}
+		}
+	}
+	http.ServeFile(w, r, filepath.Join(root, "index.html"))
 }

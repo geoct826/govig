@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -14,9 +15,8 @@ import (
 
 const smtp2goSendURL = "https://api.smtp2go.com/v3/email/send"
 
-// Default path for the SMTP2GO API key (single line, no trailing newline required).
-// Copy secrets/smtp2go_api_key.example to secrets/smtp2go_api_key and paste your key.
-const Smtp2goAPIKeyFile = "secrets/smtp2go_api_key"
+// Default when SMTP2GO_API_KEY_FILE is unset (matches app.yaml / config/prod.env).
+const defaultSmtp2goAPIKeyFile = "env/prod/smtp2go_api_key"
 
 var (
 	smtp2goKeyMu   sync.Mutex
@@ -24,23 +24,31 @@ var (
 	smtp2goKeyRead bool
 )
 
+func smtp2goAPIKeyFile() string {
+	if v := strings.TrimSpace(os.Getenv("SMTP2GO_API_KEY_FILE")); v != "" {
+		return v
+	}
+	return defaultSmtp2goAPIKeyFile
+}
+
 func loadSmtp2goAPIKey() (string, error) {
+	path := smtp2goAPIKeyFile()
 	smtp2goKeyMu.Lock()
 	defer smtp2goKeyMu.Unlock()
 	if smtp2goKeyRead {
 		if smtp2goKey == "" {
-			return "", fmt.Errorf("smtp2go api key file %q is empty", Smtp2goAPIKeyFile)
+			return "", fmt.Errorf("smtp2go api key file %q is empty", path)
 		}
 		return smtp2goKey, nil
 	}
 	smtp2goKeyRead = true
-	b, err := os.ReadFile(Smtp2goAPIKeyFile)
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read smtp2go api key file %q: %w", Smtp2goAPIKeyFile, err)
+		return "", fmt.Errorf("read smtp2go api key file %q: %w", path, err)
 	}
 	smtp2goKey = strings.TrimSpace(string(b))
 	if smtp2goKey == "" {
-		return "", fmt.Errorf("smtp2go api key file %q is empty", Smtp2goAPIKeyFile)
+		return "", fmt.Errorf("smtp2go api key file %q is empty", path)
 	}
 	return smtp2goKey, nil
 }
@@ -50,12 +58,12 @@ type smtp2goSendBody struct {
 	To       []string `json:"to"`
 	Subject  string   `json:"subject"`
 	TextBody string   `json:"text_body"`
+	HTMLBody string   `json:"html_body,omitempty"`
 }
 
-// EmailSender posts a plain-text email to SMTP2GO's /v3/email/send endpoint.
-// toEmail is the recipient; subject and body are the message fields.
-// The API key is read from secrets/smtp2go_api_key (see Smtp2goAPIKeyFile).
-func EmailSender(toEmail, subject, body string) error {
+// EmailSender posts HTML and a text alternative to SMTP2GO's /v3/email/send endpoint.
+// The API key is read from SMTP2GO_API_KEY_FILE (default env/prod/smtp2go_api_key).
+func EmailSender(toEmail, subject, textBody, htmlBody string) error {
 	apiKey, err := loadSmtp2goAPIKey()
 	if err != nil {
 		return err
@@ -65,7 +73,8 @@ func EmailSender(toEmail, subject, body string) error {
 		Sender:   "no-reply@gctstudio.com",
 		To:       []string{toEmail},
 		Subject:  subject,
-		TextBody: body,
+		TextBody: textBody,
+		HTMLBody: htmlBody,
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -87,9 +96,24 @@ func EmailSender(toEmail, subject, body string) error {
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("smtp2go: status %s: %s", resp.Status, strings.TrimSpace(string(respBody)))
+	respBody, err := io.ReadAll(resp.Body)
+	return smtp2goResult(resp.StatusCode, resp.Status, respBody, err)
+}
+
+func smtp2goResult(statusCode int, status string, body []byte, readErr error) error {
+	if readErr != nil {
+		return fmt.Errorf("read smtp2go response: %w", readErr)
+	}
+	if statusCode != http.StatusOK {
+		return fmt.Errorf("smtp2go: status %s: %s", status, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+func LinkMail(base, email, subject, intro, path, token string) error {
+	link := token
+	if base != "" {
+		link = base + path + "#token=" + url.QueryEscape(token)
+	}
+	return SendRendered(email, subject, intro, link)
 }

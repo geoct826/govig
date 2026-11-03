@@ -1,0 +1,9 @@
+{{.Subject}}
+
+{{.Intro}}
+{{if .Link}}
+
+{{.Link}}
+{{end}}
+
+This message was sent by Govig. If you did not ask for it, you can ignore it.

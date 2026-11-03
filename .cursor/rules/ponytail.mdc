@@ -1,0 +1,8 @@
+---
+description: Ponytail is Govig's default ruleset. Smallest complete change, on every task.
+alwaysApply: true
+---
+
+# Ponytail
+
+Before writing code, follow `AGENTS.md` at the repo root. It is Govig's default ruleset for every agent and every task. Full level is the default. The `ponytail` skill is that same ruleset when a host loads skills instead of `AGENTS.md`.

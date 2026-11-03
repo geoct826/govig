@@ -1,0 +1,134 @@
+# Account schema slice. See docs/feature.md.
+extend type Query {
+  session: SessionDetail
+  person: PersonDetail
+  persons(limit: Int, cursor: String): PersonPage!
+  emailVerification(token: String!): Boolean!
+  emailChangeLink(token: String!): Boolean!
+}
+
+extend type Mutation {
+  sessionLogin(input: SessionInput!): SessionDetail
+  sessionDelete: Boolean!
+  sessionsDelete(userId: String): Boolean!
+  sessionRefresh: SessionDetail
+  personRegister(input: PersonRegisterInput!): AcceptedDetail!
+  personRegisterRestart(input: RegisterRestartInput!): AcceptedDetail!
+  emailVerify(input: EmailVerifyInput!): SessionDetail
+  emailVerificationResend(input: EmailInput!): AcceptedDetail!
+  personInvite(input: PersonInviteInput!): AcceptedDetail!
+  inviteAccept(input: InviteAcceptInput!): SessionDetail
+  personUpdate(input: PersonUpdateInput!): PersonDetail
+  emailChange(input: EmailChangeInput!): AcceptedDetail!
+  emailChangeVerify(input: EmailChangeVerifyInput!): SessionDetail
+  passwordForget(input: PasswordForgetInput!): AcceptedDetail!
+  passwordReset(input: PasswordResetInput!): SessionDetail
+  passwordChange(input: PasswordChangeInput!): SessionDetail
+  scopeCreate(input: ScopeInput!): ScopeDetail
+}
+
+type SessionDetail {
+  userId: String!
+  accessToken: String!
+  scopes: [ScopeDetail!]!
+}
+
+type AcceptedDetail {
+  accepted: Boolean!
+}
+
+type PersonPage {
+  items: [PersonDetail!]!
+  nextCursor: String!
+}
+
+type PersonDetail {
+  email: String!
+  firstName: String!
+  lastName: String!
+  validated: Boolean!
+  userId: String
+  sessionCount: Int!
+  scopes: [ScopeDetail]!
+}
+
+type ScopeDetail {
+  userId: String!
+  model: String!
+  permission: Int!
+}
+
+input SessionInput {
+  email: String!
+  password: String!
+}
+
+input PersonRegisterInput {
+  email: String!
+  firstName: String!
+  lastName: String!
+  password: String!
+}
+
+input RegisterRestartInput {
+  token: String!
+}
+
+input PersonInviteInput {
+  email: String!
+}
+
+input InviteAcceptInput {
+  token: String!
+  firstName: String!
+  lastName: String!
+  password: String!
+}
+
+input EmailVerifyInput {
+  token: String!
+  password: String!
+}
+
+input EmailChangeVerifyInput {
+  token: String!
+  password: String!
+}
+
+input EmailInput {
+  email: String!
+}
+
+input EmailChangeInput {
+  email: String!
+  password: String!
+  userId: String
+}
+
+input PasswordForgetInput {
+  email: String
+  userId: String
+}
+
+input PasswordResetInput {
+  token: String!
+  password: String!
+}
+
+input PasswordChangeInput {
+  current: String!
+  password: String!
+  signOut: Boolean!
+}
+
+input PersonUpdateInput {
+  firstName: String!
+  lastName: String!
+  userId: String
+}
+
+input ScopeInput {
+  userId: String!
+  model: String!
+  permission: Int!
+}

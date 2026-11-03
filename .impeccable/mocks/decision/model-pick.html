@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Govig — Feature Parts Cabinet</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1440px;height:900px;overflow:hidden;background:#e8e4dc;color:#1a1a1a;font-family:"Helvetica Neue",Arial,sans-serif}
+  .cab{position:absolute;inset:40px 80px;background:#cfc8bb;border:4px solid #1a1a1a;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:auto 1fr 1fr;gap:12px;padding:20px}
+  .plate{grid-column:1/-1;display:flex;justify-content:space-between;align-items:flex-end;padding:8px 12px 20px;border-bottom:3px solid #1a1a1a}
+  .plate h1{font-size:56px;letter-spacing:-0.03em}.plate p{font-size:18px;max-width:360px;color:#3d5a4c}
+  .bin{background:#d9d3c7;border:2px solid #1a1a1a;padding:20px;position:relative}
+  .bin label{position:absolute;top:12px;left:12px;background:#1a1a1a;color:#e8e4dc;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px}
+  .bin h2{margin-top:40px;font-size:28px}.bin p{margin-top:8px;font-size:15px;color:#3d5a4c}
+  .open{background:#f5f2ea;box-shadow:inset 0 0 0 3px #d4a017;transform:translateY(8px)}
+  .open a{display:inline-block;margin-top:24px;background:#d4a017;color:#1a1a1a;font-weight:700;font-size:20px;padding:14px 28px;text-decoration:none}
+</style>
+</head>
+<body>
+  <div class="cab">
+    <div class="plate"><h1>Govig</h1><p>Full-function SPAs, clean and extensible — one drawer per domain.</p></div>
+    <div class="bin"><label>Shell</label><h2>Chrome</h2><p>Header, sidebar, footer</p></div>
+    <div class="bin open"><label>Start</label><h2>Get started</h2><p>Install tools. Run locally. Create the first admin.</p><a href="#">Open drawer</a></div>
+    <div class="bin"><label>API</label><h2>GraphQL</h2><p>One /graphql endpoint</p></div>
+    <div class="bin"><label>Home</label><h2>Docs</h2><p>In-app documentation</p></div>
+    <div class="bin"><label>Account</label><h2>People</h2><p>Auth overlays and admin</p></div>
+    <div class="bin"><label>Host</label><h2>App Engine</h2><p>Datastore, queues, cron</p></div>
+  </div>
+</body>
+</html>

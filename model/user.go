@@ -2,110 +2,117 @@ package model
 
 import (
 	"context"
-	"log"
-	"strings"
+	"errors"
 
-	"backend/helper"
-
+	"google.golang.org/appengine/v2"
 	"google.golang.org/appengine/v2/datastore"
 )
 
+const userKind = "User"
+
 type User struct {
 	Id       string `datastore:"ID"`
-	UserName string `datastore:"UserName"`
 	UserId   string `datastore:"UserId"`
 	PersonId string `datastore:"PersonId"`
 }
 
-func UserNameSave(ctx context.Context, userName string, personId string) (string, error) {
-	dbKind := "User"
+func userKeyName(personId string) string {
+	return personId + "-" + personId
+}
 
-	id := helper.FNVHash(userName)
-
-	UserItem := &User{
-		Id:       id + "-" + personId,
-		UserName: userName,
-		UserId:   id,
+func UserSave(ctx context.Context, personId string) (string, error) {
+	item := &User{
+		Id:       userKeyName(personId),
+		UserId:   personId,
 		PersonId: personId,
 	}
 
-	key := datastore.NewKey(ctx, dbKind, UserItem.Id, 0, nil)
-
-	if _, err := datastore.Put(ctx, key, UserItem); err != nil {
+	if err := putByID(ctx, userKind, item.Id, item); err != nil {
 		return "", err
 	}
-
-	return id, nil
-}
-
-func UserGetIdFromUserName(ctx context.Context, userName string) (string, error) {
-	dbKind := "User"
-	q := datastore.NewQuery(dbKind).Filter("UserName =", userName).KeysOnly()
-
-	keys, err := q.GetAll(ctx, nil)
-	if err != nil {
-		return "", err
-	}
-
-	if len(keys) == 0 {
-		return "", nil
-	}
-
-	log.Println("keys[0].StringID(): " + keys[0].StringID())
-	parts := strings.Split(keys[0].StringID(), "-")
-	log.Println("parts[0]: " + parts[0])
-	log.Println("parts[1]: " + parts[1])
-	return parts[0], nil
+	return personId, nil
 }
 
 func UserPersonIdCheck(ctx context.Context, personId string) (bool, error) {
-	dbKind := "User"
-	q := datastore.NewQuery(dbKind).Filter("PersonId =", personId).KeysOnly()
+	q := datastore.NewQuery(userKind).Filter("PersonId =", personId).KeysOnly()
 
 	keys, err := q.GetAll(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-
-	if len(keys) == 0 {
-		return false, nil
-	}
-
-	return true, nil
+	return len(keys) > 0, nil
 }
 
 func UserGetPersonIdFromUserId(ctx context.Context, userId string) (string, error) {
-	dbKind := "User"
-	q := datastore.NewQuery(dbKind).Filter("UserId =", userId).KeysOnly()
-
-	keys, err := q.GetAll(ctx, nil)
-	if err != nil {
-		return "", err
-	}
-
-	if len(keys) == 0 {
-		return "", nil
-	}
-
-	parts := strings.Split(keys[0].StringID(), "-")
-	return parts[1], nil
-}
-
-func UserGetUserNameFromPersonId(ctx context.Context, personId string) (*User, error) {
-	dbKind := "User"
-	q := datastore.NewQuery(dbKind).Filter("PersonId =", personId)
+	q := datastore.NewQuery(userKind).Filter("UserId =", userId)
 
 	var users []*User
+	if _, err := q.GetAll(ctx, &users); err != nil {
+		return "", err
+	}
+	if len(users) == 0 || users[0] == nil {
+		return "", nil
+	}
+	return users[0].PersonId, nil
+}
 
-	_, err := q.GetAll(ctx, &users)
+func UserDelete(ctx context.Context, personId string) error {
+	q := datastore.NewQuery(userKind).Filter("PersonId =", personId).KeysOnly()
+	keys, err := q.GetAll(ctx, nil)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	return datastore.DeleteMulti(ctx, keys)
+}
 
-	if err != nil {
+// UsersByPersonId loads the User rows for a page of person ids in one GetMulti.
+// The result lines up with personIds. A person with no User row gets an empty string.
+func UsersByPersonId(ctx context.Context, personIds []string) ([]string, error) {
+	userIds := make([]string, len(personIds))
+	if len(personIds) == 0 {
+		return userIds, nil
+	}
+	keys := make([]*datastore.Key, len(personIds))
+	for i, personId := range personIds {
+		keys[i] = keyByID(ctx, userKind, userKeyName(personId))
+	}
+	users := make([]*User, len(personIds))
+	if err := missingEntities(datastore.GetMulti(ctx, keys, users)); err != nil {
 		return nil, err
 	}
+	for i, user := range users {
+		if user != nil {
+			userIds[i] = user.UserId
+		}
+	}
+	return userIds, nil
+}
 
+func missingEntities(err error) error {
+	if err == nil {
+		return nil
+	}
+	multi, ok := err.(appengine.MultiError)
+	if !ok {
+		return err
+	}
+	for _, item := range multi {
+		if item != nil && !errors.Is(item, datastore.ErrNoSuchEntity) {
+			return item
+		}
+	}
+	return nil
+}
+
+func UserGetByPersonId(ctx context.Context, personId string) (*User, error) {
+	q := datastore.NewQuery(userKind).Filter("PersonId =", personId)
+
+	var users []*User
+	if _, err := q.GetAll(ctx, &users); err != nil {
+		return nil, err
+	}
 	if len(users) == 0 {
 		return nil, nil
 	}
-
 	return users[0], nil
 }
