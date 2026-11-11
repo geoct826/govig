@@ -37,9 +37,11 @@ __pycache__/
 *.pyc
 *_test.go
 
-# Dev secrets must not ship with prod. env/prod/ is uploaded.
+# Dev secrets must not ship. Active env/<stage|prod>/ is selected by govig deploy's ignore file.
 env/dev/
 secrets/
+.govig-app.yaml
+govig-stage-bot/
 
 # The rules above also match files inside the built app. Put that back.
 !dist/**

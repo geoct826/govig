@@ -8,7 +8,7 @@ Access token + caller’s password; another `userId` needs person `PermAdmin`. P
 
 ## Who receives the link
 
-Link goes to `next` (handler sets `pendingMail.email` from `next` every run). Requires validated person + user + different well-formed `next`. Another person already on `next` → 200, `auth.email_taken`. Purpose `change`, path `/change`, 24h, `NextEmail` on the row.
+Link goes to `next` (handler sets `pendingMail.email` from `next` every run). Requires validated person + user + different well-formed `next`. Another person already on `next` → 200, `auth.email_taken`. Purpose `change`, path `/account/change`, 24h, `NextEmail` on the row.
 
 ## Confirm
 

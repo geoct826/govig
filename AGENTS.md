@@ -37,9 +37,9 @@ Behavior an agent would otherwise rediscover lives in `docs/`. Read the one that
 
 **Patterns (how to build):** feature registration, authorization, task queue, cron, testing, API errors, runtime config, client navigation.
 
-**As-built (what exists, keep high level):** account flow, public docs, per-mail tasks, analytics, cache, logging.
+**As-built (what exists, keep high level):** account flow, public docs (CMS), pages CMS, deploy, object storage, per-mail tasks, analytics, cache, logging.
 
-- Public docs (in-app Home routes): `docs/public-docs.md`
+- Public docs (CMS Home pages in-app): `docs/public-docs.md`
 - Account flow: `docs/account-flow.md`
 - Authorization habits: `docs/authorization.md`
 - API errors: `docs/api-errors.md`
@@ -48,6 +48,9 @@ Behavior an agent would otherwise rediscover lives in `docs/`. Read the one that
 - Task queue: `docs/task-queue.md`
 - Cron: `docs/cron.md`
 - Runtime config: `docs/config.md`
+- Deploy: `docs/deploy.md`
+- Pages CMS: `docs/pages.md`
+- Object storage: `docs/storage.md`
 - Analytics: `docs/analytics.md`
 - Forget password task: `docs/forget-password-task.md`
 - Register task: `docs/register-task.md`

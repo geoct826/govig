@@ -67,9 +67,25 @@ func TestEncodedSessionTokenMatches(t *testing.T) {
 	}
 }
 
+func TestEncodedSessionTokenLongId(t *testing.T) {
+	// 32-char user id + RFC3339 with offset → base64 session id > 72 bytes.
+	raw := "fe56f2d9c8ecc57a6cba3ec1bfa0f067/2026-11-11T16:31:57-05:00"
+	sessionId := base64.StdEncoding.EncodeToString([]byte(raw))
+	if len(sessionId) <= 72 {
+		t.Fatalf("fixture too short: %d", len(sessionId))
+	}
+	encoded, err := encodedSessionToken(sessionId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sessionSecretMatches(sessionId, encoded) {
+		t.Fatal("long session id token did not match")
+	}
+}
+
 func hashSession(t *testing.T, sessionId string) string {
 	t.Helper()
-	hash, err := bcrypt.GenerateFromPassword([]byte(sessionId), bcrypt.MinCost)
+	hash, err := bcrypt.GenerateFromPassword(sessionSecretMaterial(sessionId), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -46,6 +46,8 @@ func TestUserSaveRoundTrip(t *testing.T) {
 
 func TestScopeSaveRoundTrip(t *testing.T) {
 	ctx := dstest.Context(t)
+	SetKnownScopeModels([]string{"person", "scope", "session"})
+	t.Cleanup(func() { SetKnownScopeModels(nil) })
 	userId := mustID(t)
 	if err := ScopeSave(ctx, userId, "person", PermAdmin); err != nil {
 		t.Fatal(err)
@@ -53,6 +55,31 @@ func TestScopeSaveRoundTrip(t *testing.T) {
 	got, err := ScopeGetFromUserId(ctx, "person", userId)
 	if err != nil || got != PermAdmin {
 		t.Fatalf("get: %d %v", got, err)
+	}
+}
+
+// Put then ScopesGetFromUserId with no sleep: GetMulti on known keys, not UserId query.
+func TestScopesGetFromUserIdImmediate(t *testing.T) {
+	ctx := dstest.Context(t)
+	SetKnownScopeModels([]string{"person", "scope", "session"})
+	t.Cleanup(func() { SetKnownScopeModels(nil) })
+	userId := mustID(t)
+	if err := ScopeSave(ctx, userId, "person", PermAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if err := ScopeSave(ctx, userId, "scope", PermWrite); err != nil {
+		t.Fatal(err)
+	}
+	list, err := ScopesGetFromUserId(ctx, userId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, entry := range list {
+		got[entry] = true
+	}
+	if !got["person:3"] || !got["scope:2"] {
+		t.Fatalf("immediate list: %v", list)
 	}
 }
 

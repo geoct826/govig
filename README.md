@@ -28,7 +28,7 @@ API and task requests are one JSON object per line for Cloud Logging. Log Explor
 
 ## App Engine configuration
 
-`app.yaml` defines the service, runtime, static asset handlers, and the Go catch-all. App Engine APIs (Datastore included) are enabled there. Runtime origin, CORS, and secret paths are `docs/config.md` (`config/<env>.env` + `env/<env>/`). `govig dev` injects dev config; `govig deploy` injects prod and uploads `env/prod/` only.
+`app.yaml` defines the service, runtime, static asset handlers, and the Go catch-all. App Engine APIs (Datastore included) are enabled there. Runtime origin, CORS, and secret paths are `docs/config.md` (`config/<env>.env` + `env/<env>/`). `govig dev` injects dev config; cloud deploys are `docs/deploy.md`.
 
 ## Local development
 
@@ -50,29 +50,42 @@ govig dev
 
 First admin: `govig bootstrap-admin --email=…` while `govig dev` is running (local file Datastore), or `--project=…` for production. Details: `docs/authorization.md`.
 
+A fresh Datastore has no published Home pages. Seed the seven docs with `govig seed-pages` (same local/cloud pattern as bootstrap). Details: `docs/pages.md`.
+
 ## Build and deploy
 
-`govig build` writes the Vite app to `dist/app`. `govig deploy` runs that build, injects `config/prod.env`, and runs `gcloud app deploy app.yaml queue.yaml cron.yaml` with those env vars. It does not bootstrap an admin. Cron jobs are `docs/cron.md`. Config layout is `docs/config.md`.
+`govig build` writes the Vite app to `dist/app` using `config/prod.env`. `govig deploy stage` and `govig deploy prod` each build with that env’s config, require `GCP_PROJECT` in the file, and deploy to that App Engine project. Bare `govig deploy` exits with usage. Details: [Deploy](docs/deploy.md). Cron jobs are `docs/cron.md`. Config layout is `docs/config.md`.
 
 ```bash
 govig build
-govig deploy
+govig deploy stage
+govig deploy prod
 ```
 
-`app.yaml` serves `dist/app/assets`. The Go app serves `dist/app/index.html` for page routes. Git tracks the Go and Vite source. `/dist` and `node_modules` stay out of git. Deploy uploads the Go service (including `env/prod/`) and the local `dist/app` build, and leaves the Vite source and `env/dev/` out.
+`app.yaml` serves `dist/app/assets`. The Go app serves `dist/app/index.html` for page routes. Git tracks the Go and Vite source. `/dist` and `node_modules` stay out of git. Deploy uploads the Go service (including only the active `env/<stage|prod>/`) and the local `dist/app` build, and leaves the Vite source and `env/dev/` out.
+
+## Stage bot
+
+`govig-stage-bot/` is an Agent SDK package that implements remote feature requests, runs local tests, and deploys **stage only** (`govig deploy stage`). From that directory: `npm install`, then `npx agent-sdk dev` (see its `.env.example`). It is not part of `go test` or the Vite app.
 
 ## Project layout
 
 | Path | Role |
 |------|------|
 | `AGENTS.md` | Default Ponytail ruleset for every agent working in this repo |
+| `govig-stage-bot/` | Agent SDK bot: remote feature → local test → stage deploy |
 | `main.go` | HTTP routes, GraphQL handler, App Engine entrypoint. Mounts features; it does not name them. |
 | `docs/account-flow.md` | Account flow, API and Vite screens |
-| `docs/public-docs.md` | In-app public documentation (Home routes) |
+| `docs/public-docs.md` | In-app public documentation (CMS Home pages) |
+| `docs/pages.md` | Pages CMS (`SitePage` / `SiteBlock`), seed, Content admin |
 | `docs/feature.md` | How a domain registers a schema slice, resolvers, tasks, and a page |
+| `docs/navigation.md` | Client navigation and overlay return |
 | `docs/config.md` | Env config files and secret layout |
-| `config/` | Committed `dev.env` / `prod.env` (origin, CORS, paths) |
+| `docs/deploy.md` | `govig deploy stage|prod` |
+| `docs/storage.md` | GCS object put/delete helper |
+| `config/` | Committed `dev.env` / `stage.env` / `prod.env` (origin, CORS, paths) |
 | `docs/task-queue.md` | App Engine task queue |
+| `docs/cron.md` | Scheduled task paths |
 | `docs/forget-password-task.md` | Forget-password task |
 | `docs/register-task.md` | Register mail task |
 | `docs/resend-task.md` | Resend mail task |
@@ -80,15 +93,15 @@ govig deploy
 | `docs/email-change-task.md` | Email change and the old-address notice |
 | `docs/logging.md` | Request logs for Cloud Logging / Log Explorer |
 | `docs/testing.md` | In-memory tests vs Datastore (`dstest`) |
-| `feature/` | Domains. A folder can be a page, and it adds a schema slice, resolvers, `task/` handlers, and a `store/` when it joins the API. `wire_gen.go` is generated. |
+| `feature/` | Domains. A folder can be a page, and it adds a schema slice, resolvers, `task/` handlers, and a `store/` when it joins the API. `wire_gen.go` is generated. Public Home routes are CMS (`feature/pages/`), not Home mounts. |
 | `graphql/` | Platform GraphQL schema and the health resolver |
-| `model/` | Shared Datastore kinds: Person, User, Session, Scope, and rate counters |
-| `service/` | Middleware, JWT, logging |
+| `model/` | Shared Datastore kinds: Person, User, Session, Scope, SitePage, SiteBlock, and rate counters |
+| `service/` | Middleware, JWT, logging, object storage |
 | `helper/` | Shared helpers |
 | `app.yaml` | App Engine service and routing |
 | `src/` | Vite shell and GraphQL client |
 | `package.json` | Vite app: dev, build, and the generated client |
-| `cmd/govig/` | `govig` command: dev, build, deploy |
+| `cmd/govig/` | `govig` command: dev, build, deploy, seed-pages, bootstrap-admin |
 
 ## Setting up the development environment
 

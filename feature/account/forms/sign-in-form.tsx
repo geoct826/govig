@@ -35,8 +35,8 @@ export function SignInForm({ onClose }: { onClose?: () => void }) {
       footer={
         <AccountLinks
           links={[
-            { href: "/register", label: accountCopy.links.register },
-            { href: "/forgot", label: accountCopy.links.forgotPassword },
+            { href: "/account/register", label: accountCopy.links.register },
+            { href: "/account/forgot", label: accountCopy.links.forgotPassword },
           ]}
         />
       }

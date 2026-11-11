@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -9,10 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,10 +30,7 @@ const (
 
 	bootstrapPasswordCost  = 12
 	bootstrapMinEntropy    = 60.0
-	bootstrapLocalAPI      = "http://localhost:8080"
-	bootstrapLocalPath     = "/_local/bootstrap-admin"
-	bootstrapSecretHeader  = "X-Govig-Bootstrap-Secret"
-	bootstrapSecretDefault = "env/dev/bootstrap_secret"
+	bootstrapLocalPath = "/_local/bootstrap-admin"
 )
 
 type bootstrapPerson struct {
@@ -75,6 +69,7 @@ func runBootstrapAdmin(root string, args []string) error {
 	fs.SetOutput(os.Stderr)
 	emailFlag := fs.String("email", "", "admin email (required)")
 	projectFlag := fs.String("project", "", "GCP project id (ADC against that project; omit for local govigdev)")
+	passwordReset := fs.Bool("password-reset", false, "set a new password and drop refresh sessions for an existing admin")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -88,7 +83,7 @@ func runBootstrapAdmin(root string, args []string) error {
 
 	project := strings.TrimSpace(*projectFlag)
 	if project == "" {
-		return bootstrapAdminLocal(root, email)
+		return bootstrapAdminLocal(root, email, *passwordReset)
 	}
 	if host := strings.TrimSpace(os.Getenv("DATASTORE_EMULATOR_HOST")); host != "" {
 		fmt.Fprintln(os.Stderr, "bootstrap-admin: warning: DATASTORE_EMULATOR_HOST is set; writes go to the emulator, not production Datastore")
@@ -103,7 +98,7 @@ func runBootstrapAdmin(root string, args []string) error {
 	}
 	defer client.Close()
 
-	result, err := bootstrapAdminCloud(ctx, client, email)
+	result, err := bootstrapAdminCloud(ctx, client, email, *passwordReset)
 	if err != nil {
 		return err
 	}
@@ -111,53 +106,22 @@ func runBootstrapAdmin(root string, args []string) error {
 	return nil
 }
 
-func bootstrapAdminLocal(root, email string) error {
-	secretPath := strings.TrimSpace(os.Getenv("BOOTSTRAP_SECRET_FILE"))
-	if secretPath == "" {
-		secretPath = filepath.Join(root, bootstrapSecretDefault)
-	} else if !filepath.IsAbs(secretPath) {
-		secretPath = filepath.Join(root, secretPath)
-	}
-	secret := strings.TrimSpace(os.Getenv("BOOTSTRAP_SECRET"))
-	if secret == "" {
-		b, err := os.ReadFile(secretPath)
-		if err != nil {
-			return fmt.Errorf("bootstrap-admin: local secret: %w (run govig dev once, or set BOOTSTRAP_SECRET)", err)
-		}
-		secret = strings.TrimSpace(string(b))
-	}
-	if secret == "" {
-		return errors.New("bootstrap-admin: bootstrap secret is empty")
-	}
-
-	base := strings.TrimSpace(os.Getenv("GOVIG_API_URL"))
-	if base == "" {
-		base = bootstrapLocalAPI
-	}
-	body, err := json.Marshal(map[string]string{"email": email})
+func bootstrapAdminLocal(root, email string, passwordReset bool) error {
+	body, err := json.Marshal(map[string]any{"email": email, "passwordReset": passwordReset})
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(base, "/")+bootstrapLocalPath, bytes.NewReader(body))
+	status, raw, err := postLocalBootstrap(root, bootstrapLocalPath, body)
 	if err != nil {
-		return err
+		return fmt.Errorf("bootstrap-admin: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(bootstrapSecretHeader, secret)
-
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("bootstrap-admin: call %s (is govig dev running?): %w", base, err)
-	}
-	defer res.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if res.StatusCode == http.StatusNotFound {
+	if status == http.StatusNotFound {
 		return errors.New("bootstrap-admin: local endpoint missing (rebuild/restart govigdev; secret must be set)")
 	}
-	if res.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		msg := strings.TrimSpace(string(raw))
 		if msg == "" {
-			msg = res.Status
+			msg = http.StatusText(status)
 		}
 		return fmt.Errorf("bootstrap-admin: %s", msg)
 	}
@@ -189,7 +153,7 @@ type bootstrapResult struct {
 	Password string `json:"password,omitempty"`
 }
 
-func bootstrapAdminCloud(ctx context.Context, client *datastore.Client, email string) (*bootstrapResult, error) {
+func bootstrapAdminCloud(ctx context.Context, client *datastore.Client, email string, passwordReset bool) (*bootstrapResult, error) {
 	personId, err := lookupPersonIdByEmail(ctx, client, email)
 	if err != nil {
 		return nil, err
@@ -197,11 +161,13 @@ func bootstrapAdminCloud(ctx context.Context, client *datastore.Client, email st
 
 	created := false
 	var password string
+	userId := personId
 	if personId == "" {
 		personId, err = model.RandomID()
 		if err != nil {
 			return nil, err
 		}
+		userId = personId
 		password, err = randomAdminPassword()
 		if err != nil {
 			return nil, err
@@ -274,10 +240,29 @@ func bootstrapAdminCloud(ctx context.Context, client *datastore.Client, email st
 				return nil, err
 			}
 			created = true
+		} else {
+			userId = user.UserId
+			if passwordReset {
+				password, err = randomAdminPassword()
+				if err != nil {
+					return nil, err
+				}
+				hash, err := bcrypt.GenerateFromPassword([]byte(password), bootstrapPasswordCost)
+				if err != nil {
+					return nil, err
+				}
+				shibKey := helper.FNVHash(userId)
+				if _, err := client.Put(ctx, datastore.NameKey(bootstrapShibKind, shibKey, nil), &bootstrapShibboleth{Challenge: string(hash)}); err != nil {
+					return nil, err
+				}
+				if err := deleteSessionsByUserId(ctx, client, userId); err != nil {
+					return nil, err
+				}
+				created = true
+			}
 		}
 	}
 
-	userId := personId
 	if err := putAdminScopes(ctx, client, userId); err != nil {
 		return nil, err
 	}
@@ -287,6 +272,18 @@ func bootstrapAdminCloud(ctx context.Context, client *datastore.Client, email st
 		out.Password = password
 	}
 	return out, nil
+}
+
+func deleteSessionsByUserId(ctx context.Context, client *datastore.Client, userId string) error {
+	q := datastore.NewQuery("Session").FilterField("UserId", "=", userId).KeysOnly()
+	keys, err := client.GetAll(ctx, q, nil)
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	return client.DeleteMulti(ctx, keys)
 }
 
 func lookupPersonIdByEmail(ctx context.Context, client *datastore.Client, email string) (string, error) {

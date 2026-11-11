@@ -128,18 +128,18 @@ function selfCheck() {
   }
   const prevOverlay = overlayPaths
   const prevPages = pagePaths
-  overlayPaths = new Set(["/profile"])
-  pagePaths = new Set(["/persons"])
+  overlayPaths = new Set(["/account/profile"])
+  pagePaths = new Set(["/admin/accounts"])
   const here =
     window.location.pathname + window.location.search + window.location.hash
-  window.history.replaceState(null, "", "/persons")
-  rememberOpeningOverlay("/profile")
+  window.history.replaceState(null, "", "/admin/accounts")
+  rememberOpeningOverlay("/account/profile")
   const stored = overlayReturnPath()
   clearOverlayPage()
   window.history.replaceState(null, "", here)
   overlayPaths = prevOverlay
   pagePaths = prevPages
-  if (stored !== "/persons") {
+  if (stored !== "/admin/accounts") {
     throw new Error("navigate: rememberOpeningOverlay did not store the page")
   }
 }

@@ -19,9 +19,16 @@ Nested field policy stays in resolvers. Root classification does not replace sco
 
 | Level | Meaning |
 | --- | --- |
-| `person` PermRead | `persons` directory (email included by design); Accounts admin page at `/persons` (sidebar Admin section) |
+| `person` PermRead | `persons` directory (email included by design); Accounts admin page at `/admin/accounts` (sidebar Admin section) |
 | `person` PermWrite | `personInvite` only; Invite on Accounts |
 | `person` PermAdmin | Cross-user `personUpdate`, `emailChange`, `passwordForget(userId)`; those actions on Accounts when the row has a `userId` |
+
+## Page levels (CMS)
+
+| Level | Meaning |
+| --- | --- |
+| `page` PermWrite | `/admin/content`; create/update pages and blocks |
+| `page` PermAdmin | Delete a page (blocked while blocks remain) |
 
 Self paths for name, email, and forget need no person scope. Session wipe for another user needs `session` PermAdmin. Granting scopes needs `scope` PermAdmin (`scopeCreate`); Accounts shows Set scope when the caller has that level and the row has a `userId`.
 
@@ -38,13 +45,15 @@ unset DATASTORE_EMULATOR_HOST
 govig bootstrap-admin --email=you@example.com --project=YOUR_GCP_PROJECT
 ```
 
-`--email` is required. The command generates a strong password, prints it once, creates a validated person+user when missing, and ensures `person` PermAdmin and `scope` PermAdmin. Re-running for the same email does not reset the password; it only ensures those scopes.
+`--email` is required. The command generates a strong password, prints it once, creates a validated person+user when missing, and ensures `person` PermAdmin and `scope` PermAdmin. It does not grant `page` scopes; use `scopeCreate` (or Accounts Set scope) for Content admin. Re-running for the same email does not reset the password; it only ensures those scopes. `--password-reset` sets a new password, prints it once, and deletes that user’s refresh sessions.
 
 **Local:** without `--project`, the CLI POSTs to `http://localhost:8080/_local/bootstrap-admin` with `X-Govig-Bootstrap-Secret` from `env/dev/bootstrap_secret` (`BOOTSTRAP_SECRET_FILE` / `BOOTSTRAP_SECRET`). `govig dev` creates that file with a default when missing. The handler is 404 when the secret is empty, so production stays closed unless someone sets the secret. Override API base with `GOVIG_API_URL` if needed.
 
 **Production:** `--project` uses ADC and the Cloud Datastore client. If `DATASTORE_EMULATOR_HOST` is set together with `--project`, writes still go to the emulator (a warning is printed).
 
 Manual Datastore puts remain a fallback: kind `Scope`, key id `helper.FNVHash(userId + "-" + model)`, properties `UserId`, `Model`, `Permission`. Clear `scope:user:` + userId in memcache or wait out `cache.DefaultTTL`.
+
+`ScopesGetFromUserId` loads those keys with `GetMulti` once the wire catalog is set. It does not query by `UserId` (that query can miss a fresh write on the local App Engine datastore and then cache the miss).
 
 After that, the holder uses `scopeCreate` for everyone else. Trust who holds `scope` Admin.
 
@@ -54,4 +63,4 @@ Push and cron trust (headers, `TASK_QUEUE_SECRET_FILE`, local defaults) live in 
 
 ## When this writeup changes
 
-Update it in the same change when root-gate classes, helper names, person level meaning, or bootstrap CLI behavior change.
+Update it in the same change when root-gate classes, helper names, person or page level meaning, or bootstrap CLI behavior change.

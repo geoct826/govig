@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 
 	"github.com/geoct826/govig/cache"
@@ -37,7 +38,12 @@ var ErrInvalidScopePermission = errors.New("invalid scope permission")
 var knownScopeModels map[string]bool
 
 // SetKnownScopeModels installs the catalog from feature wiregen.
+// A nil names clears the catalog (tests).
 func SetKnownScopeModels(names []string) {
+	if names == nil {
+		knownScopeModels = nil
+		return
+	}
 	known := make(map[string]bool, len(names))
 	for _, name := range names {
 		name = strings.ToLower(strings.TrimSpace(name))
@@ -53,6 +59,15 @@ func KnownScopeModel(name string) bool {
 		return true
 	}
 	return knownScopeModels[strings.ToLower(strings.TrimSpace(name))]
+}
+
+func knownScopeNames() []string {
+	names := make([]string, 0, len(knownScopeModels))
+	for name := range knownScopeModels {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 type Scope struct {
@@ -93,23 +108,43 @@ func ScopesGetFromUserId(ctx context.Context, userId string) ([]string, error) {
 		return cached, nil
 	}
 
-	dbKind := "Scope"
-	q := datastore.NewQuery(dbKind).Filter("UserId =", userId)
-
-	var scopes []*Scope
-	_, err := q.GetAll(ctx, &scopes)
+	scopes, err := scopesForUser(ctx, userId)
 	if err != nil {
 		return nil, err
 	}
 
 	scopeList := []string{}
 	for _, scope := range scopes {
-		if PermCovers(scope.Permission, PermRead) {
+		if scope != nil && PermCovers(scope.Permission, PermRead) {
 			scopeList = append(scopeList, scope.Model+":"+helper.Itoa32(scope.Permission))
 		}
 	}
 	_ = cache.PutUserScopes(ctx, userId, scopeList, cache.DefaultTTL)
 	return scopeList, nil
+}
+
+// Key gets: a UserId query on dev_appserver misses a write for >=100ms, and that miss was cached.
+func scopesForUser(ctx context.Context, userId string) ([]*Scope, error) {
+	if knownScopeModels == nil {
+		// shortcut: query while the catalog is unset; drop when every caller sets it
+		q := datastore.NewQuery("Scope").Filter("UserId =", userId)
+		var scopes []*Scope
+		_, err := q.GetAll(ctx, &scopes)
+		return scopes, err
+	}
+	names := knownScopeNames()
+	if len(names) == 0 {
+		return nil, nil
+	}
+	keys := make([]*datastore.Key, len(names))
+	rows := make([]*Scope, len(names))
+	for i, name := range names {
+		keys[i] = keyByID(ctx, "Scope", helper.FNVHash(userId+"-"+name))
+	}
+	if err := missingEntities(datastore.GetMulti(ctx, keys, rows)); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 func ScopeGetFromUserId(ctx context.Context, model, userId string) (int32, error) {

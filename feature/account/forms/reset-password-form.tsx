@@ -47,7 +47,7 @@ export function ResetPasswordForm({ onClose }: { onClose?: () => void }) {
       {signedIn ? (
         <FormMessage>
           {accountCopy.passwordUpdated}{" "}
-          <a href="/profile">{accountCopy.profile.link}</a>
+          <a href="/account/profile">{accountCopy.profile.link}</a>
         </FormMessage>
       ) : null}
     </AccountForm>

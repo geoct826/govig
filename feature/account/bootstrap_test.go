@@ -17,7 +17,7 @@ func TestBootstrapAdminCreatesAndElevates(t *testing.T) {
 	ctx := dstest.Context(t)
 	email := "admin-" + t.Name() + "@example.com"
 
-	first, err := BootstrapAdmin(ctx, email)
+	first, err := BootstrapAdmin(ctx, email, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestBootstrapAdminCreatesAndElevates(t *testing.T) {
 		t.Fatalf("scopes: %v", scopes)
 	}
 
-	second, err := BootstrapAdmin(ctx, email)
+	second, err := BootstrapAdmin(ctx, email, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,14 +48,30 @@ func TestBootstrapAdminCreatesAndElevates(t *testing.T) {
 	if second.UserId != first.UserId {
 		t.Fatalf("userId changed: %q → %q", first.UserId, second.UserId)
 	}
+	ok, err = store.ShibbolethCheck(ctx, first.UserId, first.Password)
+	if err != nil || !ok {
+		t.Fatalf("password should be unchanged: %v %v", ok, err)
+	}
+
+	third, err := BootstrapAdmin(ctx, email, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Password == "" || third.Password == first.Password {
+		t.Fatalf("password-reset: %+v", third)
+	}
+	ok, err = store.ShibbolethCheck(ctx, first.UserId, first.Password)
+	if err != nil || ok {
+		t.Fatalf("old password should fail: %v %v", ok, err)
+	}
+	ok, err = store.ShibbolethCheck(ctx, third.UserId, third.Password)
+	if err != nil || !ok {
+		t.Fatalf("new password check: %v %v", ok, err)
+	}
 }
 
 func TestBootstrapAdminHTTPSecret(t *testing.T) {
 	t.Setenv("BOOTSTRAP_SECRET", "test-bootstrap-secret")
-	bootstrapSecretMu.Lock()
-	bootstrapSecretRead = false
-	bootstrapSecret = ""
-	bootstrapSecretMu.Unlock()
 
 	req := httptest.NewRequest(http.MethodPost, bootstrapPath, strings.NewReader(`{"email":"bad"}`))
 	rec := httptest.NewRecorder()

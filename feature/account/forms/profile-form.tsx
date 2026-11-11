@@ -66,7 +66,7 @@ export function ProfileForm({ onClose }: { onClose?: () => void }) {
             {accountCopy.profile.adminMissing}
           </FormMessage>
           <AccountLinks
-            links={[{ href: "/persons", label: accountCopy.profile.accounts }]}
+            links={[{ href: "/admin/accounts", label: accountCopy.profile.accounts }]}
           />
         </ProfileNotice>
       )
@@ -150,9 +150,9 @@ function ProfileEditor({
         <FormMessage>{email}</FormMessage>
         <AccountLinks
           links={[
-            { href: "/change-email", label: accountCopy.profile.changeEmail },
+            { href: "/account/change-email", label: accountCopy.profile.changeEmail },
             {
-              href: "/change-password",
+              href: "/account/change-password",
               label: accountCopy.profile.changePassword,
             },
           ]}
@@ -196,7 +196,7 @@ function AdminProfileEditor({
     ...(canPersonAdmin
       ? [
           {
-            href: `/change-email#userId=${target.userId}`,
+            href: `/account/change-email#userId=${target.userId}`,
             label: accountCopy.profile.changeEmail,
           },
         ]
@@ -204,7 +204,7 @@ function AdminProfileEditor({
     ...(canScopeAdmin
       ? [
           {
-            href: `/edit-scope#userId=${target.userId}`,
+            href: `/account/edit-scope#userId=${target.userId}`,
             label: accountCopy.profile.editScope,
           },
         ]

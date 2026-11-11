@@ -8,7 +8,7 @@ Needs access token and person `PermWrite`. Invalid address is an error. Mail + i
 
 ## Who receives mail
 
-Person exists and no user yet. User appeared after enqueue → 200, `auth.invite_exists`. Purpose `invite`, link `/invite`. Register against a live invite can mint another invite row (`MailInvitePending`); first successful SMTP drops the other.
+Person exists and no user yet. User appeared after enqueue → 200, `auth.invite_exists`. Purpose `invite`, link `/account/invite`. Register against a live invite can mint another invite row (`MailInvitePending`); first successful SMTP drops the other.
 
 ## When used
 

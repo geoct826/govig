@@ -44,7 +44,7 @@ export function EditScopeForm({ onClose }: { onClose?: () => void }) {
           {accountCopy.profile.adminMissing}
         </FormMessage>
         <AccountLinks
-          links={[{ href: "/persons", label: accountCopy.profile.accounts }]}
+          links={[{ href: "/admin/accounts", label: accountCopy.profile.accounts }]}
         />
       </AccountCard>
     )

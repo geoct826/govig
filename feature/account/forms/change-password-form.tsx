@@ -43,7 +43,7 @@ export function ChangePasswordForm({ onClose }: { onClose?: () => void }) {
         onClose={onClose}
       >
         <AccountLinks
-          links={[{ href: "/sign-in", label: accountCopy.links.signIn }]}
+          links={[{ href: "/account/sign-in", label: accountCopy.links.signIn }]}
         />
       </AccountCard>
     )

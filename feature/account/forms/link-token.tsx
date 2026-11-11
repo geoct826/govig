@@ -2,7 +2,7 @@ import { AccountCard } from "./account-form"
 import { accountCopy } from "./copy"
 import { FormMessage } from "@/components/ui/form-message"
 
-const linkPaths = new Set(["/verify", "/invite", "/reset", "/change"])
+const linkPaths = new Set(["/account/verify", "/account/invite", "/account/reset", "/account/change"])
 
 function captureLinkToken() {
   if (!linkPaths.has(window.location.pathname)) {

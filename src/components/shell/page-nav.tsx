@@ -146,16 +146,19 @@ function useNavBlocks(pages: FeaturePage[], adminPages: AdminPage[]) {
   )
 
   const scopes = scopesResult.data?.session?.scopes
-  const visibleAdmin = adminPages.filter((page) =>
+  const hub = adminPages.find((page) => page.hub)
+  const tools = adminPages.filter((page) => !page.hub)
+  const visibleTools = tools.filter((page) =>
     scopeAllows(scopes, page.scopeModel, page.scopeMin)
   )
+  const visibleAdmin = [
+    ...(hub && visibleTools.length > 0 ? [hub] : []),
+    ...visibleTools,
+  ]
   const adminBlock: NavBlock | null = visibleAdmin.length
     ? {
         section: "Admin",
-        roots: visibleAdmin.map((page) => ({
-          page: adminNavPage(page),
-          children: [],
-        })),
+        roots: buildNavBlocks(visibleAdmin.map(adminNavPage))[0]?.roots ?? [],
       }
     : null
   return [

@@ -18,18 +18,18 @@ import { SignInForm } from "./sign-in-form"
 import { VerifyForm } from "./verify-form"
 
 const forms: Record<string, (onClose: () => void) => ReactNode> = {
-  "/register": (onClose) => <RegisterForm onClose={onClose} />,
-  "/sign-in": (onClose) => <SignInForm onClose={onClose} />,
-  "/forgot": (onClose) => <ForgotPasswordForm onClose={onClose} />,
-  "/verify": (onClose) => <VerifyForm onClose={onClose} />,
-  "/resend": (onClose) => <ResendForm onClose={onClose} />,
-  "/invite": (onClose) => <InviteAcceptForm onClose={onClose} />,
-  "/reset": (onClose) => <ResetPasswordForm onClose={onClose} />,
-  "/profile": (onClose) => <ProfileForm onClose={onClose} />,
-  "/change-email": (onClose) => <ChangeEmailForm onClose={onClose} />,
-  "/change-password": (onClose) => <ChangePasswordForm onClose={onClose} />,
-  "/edit-scope": (onClose) => <EditScopeForm onClose={onClose} />,
-  "/change": (onClose) => <ChangeForm onClose={onClose} />,
+  "/account/register": (onClose) => <RegisterForm onClose={onClose} />,
+  "/account/sign-in": (onClose) => <SignInForm onClose={onClose} />,
+  "/account/forgot": (onClose) => <ForgotPasswordForm onClose={onClose} />,
+  "/account/verify": (onClose) => <VerifyForm onClose={onClose} />,
+  "/account/resend": (onClose) => <ResendForm onClose={onClose} />,
+  "/account/invite": (onClose) => <InviteAcceptForm onClose={onClose} />,
+  "/account/reset": (onClose) => <ResetPasswordForm onClose={onClose} />,
+  "/account/profile": (onClose) => <ProfileForm onClose={onClose} />,
+  "/account/change-email": (onClose) => <ChangeEmailForm onClose={onClose} />,
+  "/account/change-password": (onClose) => <ChangePasswordForm onClose={onClose} />,
+  "/account/edit-scope": (onClose) => <EditScopeForm onClose={onClose} />,
+  "/account/change": (onClose) => <ChangeForm onClose={onClose} />,
 }
 
 export const accountFormPaths = Object.keys(forms)

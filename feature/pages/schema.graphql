@@ -1,0 +1,82 @@
+# Pages CMS. See docs/pages.md.
+enum SiteBlockKind {
+  MARKDOWN
+  LIST
+  STEPS
+  HERO
+  CTA
+}
+
+extend type Query {
+  sitePage(slug: String!): SitePageView
+  sitePagesNav: [SitePageNav!]!
+  pages(limit: Int, cursor: String): SitePageList!
+  pageBlocks(pageId: String!, limit: Int, cursor: String, unpublished: Boolean): SiteBlockPage!
+}
+
+extend type Mutation {
+  pageCreate(input: SitePageInput!): SitePageDetail!
+  pageUpdate(id: String!, input: SitePageInput!): SitePageDetail!
+  pageDelete(id: String!): Boolean!
+  blockCreate(input: SiteBlockInput!): SiteBlockDetail!
+  blockUpdate(id: String!, input: SiteBlockInput!): SiteBlockDetail!
+  blockDelete(id: String!): Boolean!
+}
+
+type SitePageDetail {
+  id: String!
+  slug: String!
+  title: String!
+  lead: String!
+  sortOrder: Int!
+  published: Boolean!
+  nav: Boolean!
+}
+
+input SitePageInput {
+  slug: String!
+  title: String!
+  lead: String!
+  sortOrder: Int!
+  published: Boolean!
+  nav: Boolean!
+}
+
+type SitePageList {
+  items: [SitePageDetail!]!
+  nextCursor: String!
+}
+
+type SitePageNav {
+  slug: String!
+  title: String!
+  path: String!
+  sortOrder: Int!
+}
+
+type SitePageView {
+  page: SitePageDetail!
+  blocks: [SiteBlockDetail!]!
+}
+
+type SiteBlockDetail {
+  id: String!
+  pageId: String!
+  kind: SiteBlockKind!
+  sortOrder: Int!
+  published: Boolean!
+  propsJson: String!
+}
+
+input SiteBlockInput {
+  pageId: String!
+  kind: SiteBlockKind!
+  sortOrder: Int!
+  published: Boolean!
+  propsJson: String!
+}
+
+type SiteBlockPage {
+  items: [SiteBlockDetail!]!
+  nextCursor: String!
+}

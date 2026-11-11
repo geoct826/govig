@@ -1,17 +1,16 @@
 # Public documentation (in-app)
 
-Public framework docs live as **product pages in the shell**, not on a separate docs host and not under a `/docs` prefix.
+Public framework docs live as **CMS pages in the shell**, not on a separate docs host and not under a `/docs` prefix. Agent as-builts stay in `docs/`.
 
 ## Ownership
 
-- **Home** (`feature/home/`) registers documentation routes via `pages` in `mount.tsx`.
-- **Account** (`feature/account/`) keeps `/account` as **feature documentation** for people who use Account. Agent as-builts stay in `docs/account-flow.md` and related task writeups.
+- **Pages CMS** (`feature/pages/`) owns published Home routes (`/`, `/get-started`, …). Seed with `govig seed-pages` (`docs/pages.md`).
+- **Account** (`feature/account/`) keeps `/account` as **feature documentation** (`nav: false`). Agent as-builts stay in `docs/account-flow.md` and related task writeups.
+- **Home** (`feature/home/`) keeps an empty `pages` export so the domain glob stays stable; it registers no routes.
 
 ## Sidebar
 
-Home registers a short flat list: Govig (`/`), Get started, Hosting, Concepts, Building, Reference, Operate. Account stays outside Home at `/account`. Copy is feature description, not a how-to encyclopedia. Get started is the main procedural on-ramp. Nested Hosting / Concepts / Building / Reference / Operate child routes were folded into those section pages.
-
-Optional `section` on a page still draws a non-link group label when a domain needs groups. Inside a section, a page nests under another page when its path extends that parent path.
+Published CMS pages with `nav` set join mounts that keep `nav !== false`. Account stays out of the rail. Copy is feature description, not a how-to encyclopedia. Get started is the main procedural on-ramp.
 
 ## Writing
 
@@ -19,12 +18,8 @@ Public Home and Account prose follows `.cursor/skills/asd-ste100` (STE-flavored 
 
 ## UI design skill
 
-Vite UI design defaults to the `impeccable` skill (`.cursor/skills/impeccable`). See `/building`, `PRODUCT.md`, and `DESIGN.md`.
-
-## Mounting
-
-Multi-page domains export `pages` from `mount.tsx`. See `docs/feature.md`.
+Vite UI design defaults to the `impeccable` skill (`.cursor/skills/impeccable`). See `PRODUCT.md` and `DESIGN.md`.
 
 ## Client navigation
 
-In-app same-origin links use client navigation (`docs/navigation.md`, public guide `/building`).
+In-app same-origin links use client navigation (`docs/navigation.md`).

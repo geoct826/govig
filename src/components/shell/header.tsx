@@ -19,14 +19,14 @@ function HeaderItems({ items }: { items: [string, DomainHeader][] }) {
   })
 }
 
-export function ShellHeader() {
+export function ShellHeader({ adminArea = false }: { adminArea?: boolean }) {
   return (
     <header className="relative flex h-14 shrink-0 items-center border-b border-plan/35 px-4">
       <a
-        href="/"
+        href={adminArea ? "/admin" : "/"}
         className="font-heading text-lg font-semibold tracking-tight text-foreground"
       >
-        Govig
+        {adminArea ? "Admin" : "Govig"}
       </a>
       <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2">
         <HeaderItems items={headersAt("middle")} />

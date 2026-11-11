@@ -12,22 +12,22 @@ var (
 	MailConfirm = AccountMail{
 		Subject: "Confirm your email",
 		Intro:   "Use this link to confirm your email and enter the password you set. It expires in 24 hours.",
-		Path:    "/verify",
+		Path:    "/account/verify",
 	}
 	MailInvite = AccountMail{
 		Subject: "You're invited",
 		Intro:   "Use this link to create your account. It expires in 7 days.",
-		Path:    "/invite",
+		Path:    "/account/invite",
 	}
 	MailInvitePending = AccountMail{
 		Subject: "You're invited",
 		Intro:   "This address already has an invite. Use this link to finish creating your account. It expires in 7 days.",
-		Path:    "/invite",
+		Path:    "/account/invite",
 	}
 	MailReset = AccountMail{
 		Subject: "Reset your password",
 		Intro:   "Use this link to choose a new password. It expires in 30 minutes.",
-		Path:    "/reset",
+		Path:    "/account/reset",
 	}
 	MailAccountExists = AccountMail{
 		Subject: "You already have an account",
@@ -44,7 +44,7 @@ var (
 	MailEmailChange = AccountMail{
 		Subject: "Confirm your new email",
 		Intro:   "Use this link to confirm this email for your account. Enter your current password. It expires in 24 hours.",
-		Path:    "/change",
+		Path:    "/account/change",
 	}
 )
 

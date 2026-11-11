@@ -32,11 +32,13 @@ func main() {
 	case "dev":
 		err = runDev(root)
 	case "build":
-		err = runBuild(root)
+		err = runBuild(root, "prod")
 	case "deploy":
-		err = runDeploy(root)
+		err = runDeploy(root, os.Args[2:])
 	case "bootstrap-admin":
 		err = runBootstrapAdmin(root, os.Args[2:])
+	case "seed-pages":
+		err = runSeedPages(root, os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -56,9 +58,10 @@ func usage() {
 
 commands:
   dev               wire features, watch feature schemas, then start the App Engine dev server and the Vite dev server
-  build             wire features, then build the Vite app into dist/app
-  deploy            build the Vite app, then deploy to App Engine (does not bootstrap an admin)
-  bootstrap-admin   create or elevate an admin (--email required; password generated). Local: POST into running govigdev. Prod: --project with ADC.
+  build             wire features, then build the Vite app into dist/app (config/prod.env)
+  deploy <stage|prod>  build for that env, then deploy to its GCP App Engine project (does not bootstrap an admin); see docs/deploy.md
+  bootstrap-admin   create or elevate an admin (--email required; password generated; --password-reset optional). Local: POST into running govigdev. Cloud: --project with ADC.
+  seed-pages        insert the seven Home docs when slugs are missing. Local: POST into running govigdev. Cloud: --project with ADC.
 `)
 }
 
@@ -155,11 +158,11 @@ func watchFeatureSchemas(ctx context.Context, root string, known []string, inter
 	}
 }
 
-func runBuild(root string) error {
+func runBuild(root, env string) error {
 	if err := generateWire(root); err != nil {
 		return err
 	}
-	file, err := loadConfigEnv(root, "prod")
+	file, err := loadConfigEnv(root, env)
 	if err != nil {
 		return err
 	}
@@ -169,32 +172,62 @@ func runBuild(root string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
-	fmt.Println("building Vite app into dist/app")
+	fmt.Printf("building Vite app into dist/app (config/%s.env)\n", env)
 	return cmd.Run()
 }
 
-func runDeploy(root string) error {
-	if err := runBuild(root); err != nil {
-		return err
+func runDeploy(root string, args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: govig deploy <stage|prod>")
 	}
-	if err := ensureProdSecrets(root); err != nil {
-		return err
+	env := args[0]
+	ok := false
+	for _, name := range deployEnvs {
+		if name == env {
+			ok = true
+			break
+		}
 	}
-	file, err := loadConfigEnv(root, "prod")
+	if !ok {
+		return fmt.Errorf("unknown deploy env %q (want stage or prod)", env)
+	}
+	file, err := loadConfigEnv(root, env)
 	if err != nil {
 		return err
 	}
 	vars := mergeConfig(file, false)
-	envFile := filepath.Join(os.TempDir(), "govig-prod-env-vars.yaml")
-	if err := writeEnvVarsYAML(envFile, vars); err != nil {
+	project, err := deployGCPProject(vars, configEnvPath(root, env))
+	if err != nil {
 		return err
 	}
-	cmd := exec.Command("gcloud", "app", "deploy", "app.yaml", "queue.yaml", "cron.yaml", "--quiet", "--env-vars-file="+envFile)
+	if err := runBuild(root, env); err != nil {
+		return err
+	}
+	if err := ensureDeploySecrets(root, env); err != nil {
+		return err
+	}
+	appYAML, err := writeDeployAppYAML(root, env, vars)
+	if err != nil {
+		return err
+	}
+	ignoreFile, err := writeDeployIgnoreFile(root, env)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("deploying to App Engine project %s (config/%s.env + env/%s)\n", project, env, env)
+	return runGcloud(root, "app", "deploy", appYAML, "queue.yaml", "cron.yaml",
+		"--quiet",
+		"--project="+project,
+		"--ignore-file="+ignoreFile,
+	)
+}
+
+func runGcloud(root string, args ...string) error {
+	cmd := exec.Command("gcloud", args...)
 	cmd.Dir = root
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
-	fmt.Println("deploying to App Engine (config/prod.env + env/prod)")
 	return cmd.Run()
 }
 
@@ -276,12 +309,12 @@ func ensureSecretFile(path, contents string) error {
 	return os.WriteFile(path, []byte(contents), 0o600)
 }
 
-func ensureProdSecrets(root string) error {
-	dir := filepath.Join(root, "env", "prod")
+func ensureDeploySecrets(root, env string) error {
+	dir := filepath.Join(root, "env", env)
 	for _, name := range []string{"private.key", "public.key"} {
 		path := filepath.Join(dir, name)
 		if !isFile(path) {
-			return fmt.Errorf("missing %s (create JWT keys under env/prod/)", path)
+			return fmt.Errorf("missing %s (create JWT keys under env/%s/)", path, env)
 		}
 	}
 	return nil

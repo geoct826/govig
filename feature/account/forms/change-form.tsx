@@ -41,7 +41,7 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
       >
         <FormMessage tone="error">{accountCopy.linkInvalid}</FormMessage>
         <AccountLinks
-          links={[{ href: "/forgot", label: accountCopy.links.forgotPassword }]}
+          links={[{ href: "/account/forgot", label: accountCopy.links.forgotPassword }]}
         />
       </AccountCard>
     )
@@ -70,7 +70,7 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
       onClose={onClose}
       footer={
         <AccountLinks
-          links={[{ href: "/forgot", label: accountCopy.links.forgotPassword }]}
+          links={[{ href: "/account/forgot", label: accountCopy.links.forgotPassword }]}
         />
       }
       onSubmit={(event) => {
@@ -89,7 +89,7 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
       {signedIn ? (
         <FormMessage>
           {accountCopy.change.confirmed}{" "}
-          <a href="/profile">{accountCopy.profile.link}</a>
+          <a href="/account/profile">{accountCopy.profile.link}</a>
         </FormMessage>
       ) : null}
     </AccountForm>

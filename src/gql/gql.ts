@@ -36,6 +36,16 @@ type Documents = {
     "\n  mutation PasswordChange($input: PasswordChangeInput!) {\n    passwordChange(input: $input) {\n      accessToken\n    }\n  }\n": typeof types.PasswordChangeDocument,
     "\n  mutation PasswordReset($input: PasswordResetInput!) {\n    passwordReset(input: $input) {\n      accessToken\n    }\n  }\n": typeof types.PasswordResetDocument,
     "\n  mutation InviteAccept($input: InviteAcceptInput!) {\n    inviteAccept(input: $input) {\n      accessToken\n    }\n  }\n": typeof types.InviteAcceptDocument,
+    "\n  query SitePage($slug: String!) {\n    sitePage(slug: $slug) {\n      page {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      blocks {\n        id\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n    }\n  }\n": typeof types.SitePageDocument,
+    "\n  query SitePagesNav {\n    sitePagesNav {\n      slug\n      title\n      path\n      sortOrder\n    }\n  }\n": typeof types.SitePagesNavDocument,
+    "\n  query Pages($limit: Int, $cursor: String) {\n    pages(limit: $limit, cursor: $cursor) {\n      items {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      nextCursor\n    }\n  }\n": typeof types.PagesDocument,
+    "\n  query PageBlocks($pageId: String!, $unpublished: Boolean) {\n    pageBlocks(pageId: $pageId, unpublished: $unpublished) {\n      items {\n        id\n        pageId\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n      nextCursor\n    }\n  }\n": typeof types.PageBlocksDocument,
+    "\n  mutation PageCreate($input: SitePageInput!) {\n    pageCreate(input: $input) {\n      id\n      slug\n      title\n    }\n  }\n": typeof types.PageCreateDocument,
+    "\n  mutation PageUpdate($id: String!, $input: SitePageInput!) {\n    pageUpdate(id: $id, input: $input) {\n      id\n      slug\n      title\n      lead\n      sortOrder\n      published\n      nav\n    }\n  }\n": typeof types.PageUpdateDocument,
+    "\n  mutation PageDelete($id: String!) {\n    pageDelete(id: $id)\n  }\n": typeof types.PageDeleteDocument,
+    "\n  mutation BlockCreate($input: SiteBlockInput!) {\n    blockCreate(input: $input) {\n      id\n      kind\n    }\n  }\n": typeof types.BlockCreateDocument,
+    "\n  mutation BlockUpdate($id: String!, $input: SiteBlockInput!) {\n    blockUpdate(id: $id, input: $input) {\n      id\n      kind\n      sortOrder\n      published\n      propsJson\n    }\n  }\n": typeof types.BlockUpdateDocument,
+    "\n  mutation BlockDelete($id: String!) {\n    blockDelete(id: $id)\n  }\n": typeof types.BlockDeleteDocument,
     "\n  query SessionScopes {\n    session {\n      scopes {\n        model\n        permission\n      }\n    }\n  }\n": typeof types.SessionScopesDocument,
     "\n  mutation SessionRefresh {\n    sessionRefresh {\n      accessToken\n    }\n  }\n": typeof types.SessionRefreshDocument,
     "\n  query SessionPerson {\n    person {\n      email\n    }\n  }\n": typeof types.SessionPersonDocument,
@@ -63,6 +73,16 @@ const documents: Documents = {
     "\n  mutation PasswordChange($input: PasswordChangeInput!) {\n    passwordChange(input: $input) {\n      accessToken\n    }\n  }\n": types.PasswordChangeDocument,
     "\n  mutation PasswordReset($input: PasswordResetInput!) {\n    passwordReset(input: $input) {\n      accessToken\n    }\n  }\n": types.PasswordResetDocument,
     "\n  mutation InviteAccept($input: InviteAcceptInput!) {\n    inviteAccept(input: $input) {\n      accessToken\n    }\n  }\n": types.InviteAcceptDocument,
+    "\n  query SitePage($slug: String!) {\n    sitePage(slug: $slug) {\n      page {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      blocks {\n        id\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n    }\n  }\n": types.SitePageDocument,
+    "\n  query SitePagesNav {\n    sitePagesNav {\n      slug\n      title\n      path\n      sortOrder\n    }\n  }\n": types.SitePagesNavDocument,
+    "\n  query Pages($limit: Int, $cursor: String) {\n    pages(limit: $limit, cursor: $cursor) {\n      items {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      nextCursor\n    }\n  }\n": types.PagesDocument,
+    "\n  query PageBlocks($pageId: String!, $unpublished: Boolean) {\n    pageBlocks(pageId: $pageId, unpublished: $unpublished) {\n      items {\n        id\n        pageId\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n      nextCursor\n    }\n  }\n": types.PageBlocksDocument,
+    "\n  mutation PageCreate($input: SitePageInput!) {\n    pageCreate(input: $input) {\n      id\n      slug\n      title\n    }\n  }\n": types.PageCreateDocument,
+    "\n  mutation PageUpdate($id: String!, $input: SitePageInput!) {\n    pageUpdate(id: $id, input: $input) {\n      id\n      slug\n      title\n      lead\n      sortOrder\n      published\n      nav\n    }\n  }\n": types.PageUpdateDocument,
+    "\n  mutation PageDelete($id: String!) {\n    pageDelete(id: $id)\n  }\n": types.PageDeleteDocument,
+    "\n  mutation BlockCreate($input: SiteBlockInput!) {\n    blockCreate(input: $input) {\n      id\n      kind\n    }\n  }\n": types.BlockCreateDocument,
+    "\n  mutation BlockUpdate($id: String!, $input: SiteBlockInput!) {\n    blockUpdate(id: $id, input: $input) {\n      id\n      kind\n      sortOrder\n      published\n      propsJson\n    }\n  }\n": types.BlockUpdateDocument,
+    "\n  mutation BlockDelete($id: String!) {\n    blockDelete(id: $id)\n  }\n": types.BlockDeleteDocument,
     "\n  query SessionScopes {\n    session {\n      scopes {\n        model\n        permission\n      }\n    }\n  }\n": types.SessionScopesDocument,
     "\n  mutation SessionRefresh {\n    sessionRefresh {\n      accessToken\n    }\n  }\n": types.SessionRefreshDocument,
     "\n  query SessionPerson {\n    person {\n      email\n    }\n  }\n": types.SessionPersonDocument,
@@ -170,6 +190,46 @@ export function graphql(source: "\n  mutation PasswordReset($input: PasswordRese
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation InviteAccept($input: InviteAcceptInput!) {\n    inviteAccept(input: $input) {\n      accessToken\n    }\n  }\n"): (typeof documents)["\n  mutation InviteAccept($input: InviteAcceptInput!) {\n    inviteAccept(input: $input) {\n      accessToken\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query SitePage($slug: String!) {\n    sitePage(slug: $slug) {\n      page {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      blocks {\n        id\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n    }\n  }\n"): (typeof documents)["\n  query SitePage($slug: String!) {\n    sitePage(slug: $slug) {\n      page {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      blocks {\n        id\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query SitePagesNav {\n    sitePagesNav {\n      slug\n      title\n      path\n      sortOrder\n    }\n  }\n"): (typeof documents)["\n  query SitePagesNav {\n    sitePagesNav {\n      slug\n      title\n      path\n      sortOrder\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Pages($limit: Int, $cursor: String) {\n    pages(limit: $limit, cursor: $cursor) {\n      items {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      nextCursor\n    }\n  }\n"): (typeof documents)["\n  query Pages($limit: Int, $cursor: String) {\n    pages(limit: $limit, cursor: $cursor) {\n      items {\n        id\n        slug\n        title\n        lead\n        sortOrder\n        published\n        nav\n      }\n      nextCursor\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query PageBlocks($pageId: String!, $unpublished: Boolean) {\n    pageBlocks(pageId: $pageId, unpublished: $unpublished) {\n      items {\n        id\n        pageId\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n      nextCursor\n    }\n  }\n"): (typeof documents)["\n  query PageBlocks($pageId: String!, $unpublished: Boolean) {\n    pageBlocks(pageId: $pageId, unpublished: $unpublished) {\n      items {\n        id\n        pageId\n        kind\n        sortOrder\n        published\n        propsJson\n      }\n      nextCursor\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation PageCreate($input: SitePageInput!) {\n    pageCreate(input: $input) {\n      id\n      slug\n      title\n    }\n  }\n"): (typeof documents)["\n  mutation PageCreate($input: SitePageInput!) {\n    pageCreate(input: $input) {\n      id\n      slug\n      title\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation PageUpdate($id: String!, $input: SitePageInput!) {\n    pageUpdate(id: $id, input: $input) {\n      id\n      slug\n      title\n      lead\n      sortOrder\n      published\n      nav\n    }\n  }\n"): (typeof documents)["\n  mutation PageUpdate($id: String!, $input: SitePageInput!) {\n    pageUpdate(id: $id, input: $input) {\n      id\n      slug\n      title\n      lead\n      sortOrder\n      published\n      nav\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation PageDelete($id: String!) {\n    pageDelete(id: $id)\n  }\n"): (typeof documents)["\n  mutation PageDelete($id: String!) {\n    pageDelete(id: $id)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation BlockCreate($input: SiteBlockInput!) {\n    blockCreate(input: $input) {\n      id\n      kind\n    }\n  }\n"): (typeof documents)["\n  mutation BlockCreate($input: SiteBlockInput!) {\n    blockCreate(input: $input) {\n      id\n      kind\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation BlockUpdate($id: String!, $input: SiteBlockInput!) {\n    blockUpdate(id: $id, input: $input) {\n      id\n      kind\n      sortOrder\n      published\n      propsJson\n    }\n  }\n"): (typeof documents)["\n  mutation BlockUpdate($id: String!, $input: SiteBlockInput!) {\n    blockUpdate(id: $id, input: $input) {\n      id\n      kind\n      sortOrder\n      published\n      propsJson\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation BlockDelete($id: String!) {\n    blockDelete(id: $id)\n  }\n"): (typeof documents)["\n  mutation BlockDelete($id: String!) {\n    blockDelete(id: $id)\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -61,9 +61,13 @@ type smtp2goSendBody struct {
 	HTMLBody string   `json:"html_body,omitempty"`
 }
 
-// EmailSender posts HTML and a text alternative to SMTP2GO's /v3/email/send endpoint.
+// EmailSender posts HTML and a text alternative. Production uses SMTP2GO;
+// tests replace this with a fake (same pattern as gcsAPIBase).
+var EmailSender = emailSenderSMTP2GO
+
+// emailSenderSMTP2GO posts to SMTP2GO's /v3/email/send endpoint.
 // The API key is read from SMTP2GO_API_KEY_FILE (default env/prod/smtp2go_api_key).
-func EmailSender(toEmail, subject, textBody, htmlBody string) error {
+func emailSenderSMTP2GO(toEmail, subject, textBody, htmlBody string) error {
 	apiKey, err := loadSmtp2goAPIKey()
 	if err != nil {
 		return err

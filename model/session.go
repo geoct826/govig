@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"sort"
@@ -87,8 +88,15 @@ func classifySession(sessionId, presented string, row *Session, now time.Time) S
 	return SessionDrop
 }
 
+// sessionSecretMaterial is what bcrypt sees. sessionId is base64(userId/time) and
+// can exceed bcrypt's 72-byte limit when the RFC3339 stamp includes a TZ offset.
+func sessionSecretMaterial(sessionId string) []byte {
+	sum := sha256.Sum256([]byte(sessionId))
+	return sum[:]
+}
+
 func encodedSessionToken(sessionId string) (string, error) {
-	token, err := helper.CryptHash(sessionId, bcrypt.DefaultCost)
+	token, err := helper.CryptHash(string(sessionSecretMaterial(sessionId)), bcrypt.DefaultCost)
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +108,7 @@ func sessionSecretMatches(sessionId, presented string) bool {
 	if err != nil {
 		return false
 	}
-	return bcrypt.CompareHashAndPassword(decoded, []byte(sessionId)) == nil
+	return bcrypt.CompareHashAndPassword(decoded, sessionSecretMaterial(sessionId)) == nil
 }
 
 func SessionUpdate(ctx context.Context, userId string, sessionId string) (string, time.Time, error) {

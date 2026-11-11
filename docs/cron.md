@@ -1,6 +1,6 @@
 # Cron
 
-App Engine Cron hits mounted task paths on a schedule. `cron.yaml` sits next to `app.yaml`. `govig deploy` uploads `app.yaml`, `queue.yaml`, and `cron.yaml`. The local `dev_appserver` reads `cron.yaml` the same way.
+App Engine Cron hits mounted task paths on a schedule. `cron.yaml` sits next to `app.yaml`. `govig deploy stage|prod` uploads `app.yaml`, `queue.yaml`, and `cron.yaml` for that env. The local `dev_appserver` reads `cron.yaml` the same way. Deploy details: `docs/deploy.md`.
 
 ## Trust
 

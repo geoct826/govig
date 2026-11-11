@@ -5,6 +5,7 @@ export const page = {
   path: "/account",
   label: "Account",
   order: 60,
+  nav: false,
   Page: AccountPage,
 }
 

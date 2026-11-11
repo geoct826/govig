@@ -69,13 +69,118 @@ func mergeConfig(file map[string]string, overlayShell bool) map[string]string {
 	return out
 }
 
-func writeEnvVarsYAML(path string, vars map[string]string) error {
-	var b strings.Builder
-	keys := sortedKeys(vars)
-	for _, k := range keys {
-		fmt.Fprintf(&b, "%s: %q\n", k, vars[k])
+// deployEnvs are the only cloud targets for `govig deploy`.
+var deployEnvs = []string{"stage", "prod"}
+
+// deployAppYAMLName is the project-root app.yaml govig writes for each deploy
+// (injected env_variables). Kept out of git; must live next to source so gcloud
+// uses the repo root as the upload root.
+const deployAppYAMLName = ".govig-app.yaml"
+
+func deployGCPProject(vars map[string]string, configPath string) (string, error) {
+	project := strings.TrimSpace(vars["GCP_PROJECT"])
+	if project == "" {
+		return "", fmt.Errorf("GCP_PROJECT is empty in %s (set the App Engine project id)", configPath)
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o600)
+	return project, nil
+}
+
+// writeDeployAppYAML copies app.yaml with env_variables replaced from config/<env>.env.
+func writeDeployAppYAML(root, env string, vars map[string]string) (string, error) {
+	_ = env
+	base, err := os.ReadFile(filepath.Join(root, "app.yaml"))
+	if err != nil {
+		return "", err
+	}
+	injected := make(map[string]string, len(vars)+1)
+	for k, v := range vars {
+		injected[k] = v
+	}
+	if _, ok := injected["GAE_APP_ENGINE_APIS"]; !ok {
+		injected["GAE_APP_ENGINE_APIS"] = "true"
+	}
+	var block strings.Builder
+	block.WriteString("env_variables:\n")
+	for _, k := range sortedKeys(injected) {
+		fmt.Fprintf(&block, "  %s: %q\n", k, injected[k])
+	}
+	replaced, err := replaceEnvVariablesBlock(string(base), block.String())
+	if err != nil {
+		return "", err
+	}
+	out := filepath.Join(root, deployAppYAMLName)
+	if err := os.WriteFile(out, []byte(replaced), 0o600); err != nil {
+		return "", err
+	}
+	return out, nil
+}
+
+func replaceEnvVariablesBlock(appYAML, envBlock string) (string, error) {
+	const marker = "env_variables:"
+	start := strings.Index(appYAML, marker)
+	if start < 0 {
+		return "", fmt.Errorf("app.yaml: missing env_variables:")
+	}
+	rest := appYAML[start+len(marker):]
+	nl := strings.IndexByte(rest, '\n')
+	if nl < 0 {
+		return "", fmt.Errorf("app.yaml: env_variables block truncated")
+	}
+	i := nl + 1
+	for i < len(rest) {
+		lineEnd := strings.IndexByte(rest[i:], '\n')
+		var line string
+		if lineEnd < 0 {
+			line = rest[i:]
+		} else {
+			line = rest[i : i+lineEnd]
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			if lineEnd < 0 {
+				i = len(rest)
+				break
+			}
+			i += lineEnd + 1
+			continue
+		}
+		break
+	}
+	var b strings.Builder
+	b.WriteString(appYAML[:start])
+	b.WriteString(envBlock)
+	if !strings.HasSuffix(envBlock, "\n") {
+		b.WriteByte('\n')
+	}
+	b.WriteString(rest[i:])
+	return b.String(), nil
+}
+
+// writeDeployIgnoreFile copies .gcloudignore and ignores every env/<name>/ except the active deploy env.
+func writeDeployIgnoreFile(root, env string) (string, error) {
+	basePath := filepath.Join(root, ".gcloudignore")
+	base, err := os.ReadFile(basePath)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.Write(base)
+	if !strings.HasSuffix(string(base), "\n") {
+		b.WriteByte('\n')
+	}
+	b.WriteString("\n# govig deploy: upload only env/" + env + "/\n")
+	for _, name := range deployEnvs {
+		if name == env {
+			continue
+		}
+		fmt.Fprintf(&b, "env/%s/\n", name)
+	}
+	b.WriteString("env/dev/\n")
+	out := filepath.Join(os.TempDir(), "govig-"+env+"-gcloudignore")
+	if err := os.WriteFile(out, []byte(b.String()), 0o600); err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 func sortedKeys(m map[string]string) []string {

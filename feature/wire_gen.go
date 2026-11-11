@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/geoct826/govig/feature/account"
+	"github.com/geoct826/govig/feature/pages"
 	"github.com/geoct826/govig/graphql"
 	"github.com/geoct826/govig/model"
 )
@@ -13,12 +14,14 @@ import (
 func schemaSlices() []string {
 	return []string{
 		account.Schema,
+		pages.Schema,
 	}
 }
 
 func ScopeModels() []string {
 	out := []string{}
 	out = append(out, account.Scopes...)
+	out = append(out, pages.Scopes...)
 	return out
 }
 
@@ -28,9 +31,12 @@ func init() {
 
 type accountResolver struct{ account.Resolver }
 
+type pagesResolver struct{ pages.Resolver }
+
 type root struct {
 	graphql.Resolver
 	accountResolver
+	pagesResolver
 }
 
 func Root() *root {
@@ -39,4 +45,5 @@ func Root() *root {
 
 func MountTasks(mux *http.ServeMux) {
 	account.Mount(mux)
+	pages.Mount(mux)
 }

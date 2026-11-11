@@ -7,7 +7,7 @@ import (
 )
 
 func TestRenderMailLinkKeepsFragment(t *testing.T) {
-	const link = "https://govig.example/verify#token=abc.def"
+	const link = "https://govig.example/account/verify#token=abc.def"
 	text, html, err := RenderMail("Confirm your email", "Use this link.", link)
 	if err != nil {
 		t.Fatal(err)

@@ -50,7 +50,7 @@ export function InviteAcceptForm({ onClose }: { onClose?: () => void }) {
       {signedIn ? (
         <FormMessage>
           {accountCopy.signedIn}{" "}
-          <a href="/profile">{accountCopy.profile.link}</a>
+          <a href="/account/profile">{accountCopy.profile.link}</a>
         </FormMessage>
       ) : null}
     </AccountForm>

@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, type ReactNode } from "react"
 import { useQuery } from "urql"
 
 import type { AdminPage, FeaturePage } from "@/domain-mounts"
@@ -16,12 +16,16 @@ export function ShellPage({
   pages,
   adminPages,
   path,
+  bare = false,
+  body: bodyOverride,
 }: {
   page?: FeaturePage | AdminPage
   admin?: AdminPage
   pages: FeaturePage[]
   adminPages: AdminPage[]
   path: string
+  bare?: boolean
+  body?: ReactNode
 }) {
   const signedIn = Boolean(page && ("signedIn" in page ? page.signedIn : admin))
   const [result, reexecute] = useQuery({
@@ -44,11 +48,39 @@ export function ShellPage({
   useEffect(() => {
     if (!signedIn || !page || result.fetching || result.error) return
     if (result.data?.person) return
-    navigate("/sign-in")
+    navigate("/account/sign-in")
   }, [signedIn, page, result.fetching, result.error, result.data])
 
+  const scopes = scopesResult.data?.session?.scopes
+  const scopesLoading =
+    Boolean(admin) &&
+    (scopesResult.fetching ||
+      scopesResult.stale ||
+      (!scopesResult.data && !scopesResult.error))
+  const anyToolAllowed = adminPages.some(
+    (tool) => !tool.hub && scopeAllows(scopes, tool.scopeModel, tool.scopeMin)
+  )
+  const adminAllowed = admin
+    ? admin.hub
+      ? anyToolAllowed
+      : scopeAllows(scopes, admin.scopeModel, admin.scopeMin)
+    : true
+  // Signed-in person who may use other tools lands on the hub instead of an error.
+  const sendToHub =
+    Boolean(admin) &&
+    !admin?.hub &&
+    !scopesLoading &&
+    !adminAllowed &&
+    anyToolAllowed
+
+  useEffect(() => {
+    if (sendToHub) navigate("/admin", { replace: true })
+  }, [sendToHub])
+
   let body
-  if (!page) {
+  if (bodyOverride) {
+    body = bodyOverride
+  } else if (!page) {
     body = <p>This page is not in the list.</p>
   } else if (signedIn && result.fetching) {
     body = <FormMessage tone="muted">Contacting the API…</FormMessage>
@@ -56,20 +88,18 @@ export function ShellPage({
     body = <FormMessage tone="error">{requestError(result.error)}</FormMessage>
   } else if (signedIn && !result.data?.person) {
     body = <FormMessage tone="muted">Contacting the API…</FormMessage>
-  } else if (
-    admin &&
-    !scopesResult.fetching &&
-    !scopeAllows(
-      scopesResult.data?.session?.scopes,
-      admin.scopeModel,
-      admin.scopeMin
-    )
-  ) {
-    body = <FormMessage tone="error">action not allowed</FormMessage>
-  } else if (admin && scopesResult.fetching && !scopesResult.data) {
+  } else if (admin && scopesLoading) {
     body = <FormMessage tone="muted">Contacting the API…</FormMessage>
+  } else if (admin && sendToHub) {
+    body = <FormMessage tone="muted">Contacting the API…</FormMessage>
+  } else if (admin && !adminAllowed) {
+    body = <FormMessage tone="error">action not allowed</FormMessage>
   } else {
     body = <page.Page />
+  }
+
+  if (bare) {
+    return <main className="min-h-svh w-full">{body}</main>
   }
 
   return (

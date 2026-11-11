@@ -4,7 +4,7 @@ When `GA_MEASUREMENT_ID` is set, the SPA loads gtag on **public** URLs and sends
 
 ## Public vs signed-in
 
-A path that matches a feature `page` with `signedIn: true` does not load gtag. Every other URL does, including account overlays (`/sign-in`, `/register`, and the rest). New domains inherit this from the mount flag; no per-page script. Search Console verification meta is in `index.html` for every path when configured (not gated by signed-in).
+A path that matches a feature `page` with `signedIn: true`, or any registered admin path, does not load gtag. Every other URL does, including CMS Home pages and account overlays (`/account/sign-in`, `/account/register`, and the rest). New domains inherit this from the mount flag; no per-page script. Search Console verification meta is in `index.html` for every path when configured (not gated by signed-in).
 
 ## Config
 
@@ -21,7 +21,7 @@ A path that matches a feature `page` with `signedIn: true` does not load gtag. E
 ## Integrate GA4
 
 1. Create a GA4 property and a Web data stream for the site origin. Copy the Measurement ID (`G-…`).
-2. Set `GA_MEASUREMENT_ID` in `config/prod.env` (or `config/dev.env` for local).
+2. Set `GA_MEASUREMENT_ID` in `config/prod.env` / `config/stage.env` (or `config/dev.env` for local).
 3. Optional: create a Measurement Protocol API secret on the stream. Write the secret to the file named by `GA_API_SECRET_FILE` (gitignored under `env/<env>/`).
 4. Deploy or restart `govig dev` so Vite gets `VITE_GA_MEASUREMENT_ID`. Open a public URL and confirm a page view in GA4 Realtime.
 5. Code: [`src/lib/analytics.ts`](../src/lib/analytics.ts) `initAnalytics` loads gtag and configs the measurement id. Client id flows to GraphQL as below.

@@ -5,10 +5,14 @@ export type FeaturePage = {
   label: string
   order: number
   Page: () => ReactNode
-  /** Anonymous viewers are sent to /sign-in. */
+  /** Anonymous viewers are sent to /account/sign-in. */
   signedIn?: boolean
   /** Non-link sidebar group label. Pages that share a section stay together. */
   section?: string
+  /** Omit chrome (header, sidebar, padded footer). Default shell. */
+  chrome?: "shell" | "bare"
+  /** Include in the public sidebar/footer rail. Default true. */
+  nav?: boolean
 }
 
 export type DomainMount = {
@@ -36,6 +40,10 @@ export type AdminPage = {
   Page: () => ReactNode
   scopeModel: string
   scopeMin: number
+  /** Hub lists tools; scope on the hub itself is unused. */
+  hub?: boolean
+  /** Short description on the hub card. */
+  blurb?: string
 }
 
 export const domainAdminPages = import.meta.glob<AdminPage>(

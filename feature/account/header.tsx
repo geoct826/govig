@@ -26,7 +26,7 @@ export function Header() {
       .join(" ")
     return (
       <a
-        href="/profile"
+        href="/account/profile"
         className={cn(
           buttonVariants({ variant: "outline" }),
           "max-w-48 truncate"
@@ -39,10 +39,10 @@ export function Header() {
   if (result.fetching) return null
   return (
     <>
-      <a href="/sign-in" className={buttonVariants({ variant: "outline" })}>
+      <a href="/account/sign-in" className={buttonVariants({ variant: "outline" })}>
         {accountCopy.links.signIn}
       </a>
-      <a href="/register" className={buttonVariants()}>
+      <a href="/account/register" className={buttonVariants()}>
         {accountCopy.links.register}
       </a>
     </>

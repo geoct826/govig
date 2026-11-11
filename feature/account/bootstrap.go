@@ -8,9 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"strings"
-	"sync"
 	"time"
 
 	passwordvalidator "github.com/wagslane/go-password-validator"
@@ -22,16 +20,9 @@ import (
 )
 
 const (
-	bootstrapSecretHeader      = "X-Govig-Bootstrap-Secret"
-	bootstrapPath              = "/_local/bootstrap-admin"
-	bootstrapMinEntropy        = 60.0
-	defaultBootstrapSecretFile = "env/dev/bootstrap_secret"
-)
-
-var (
-	bootstrapSecretMu   sync.Mutex
-	bootstrapSecret     string
-	bootstrapSecretRead bool
+	bootstrapSecretHeader = service.BootstrapSecretHeader
+	bootstrapPath         = "/_local/bootstrap-admin"
+	bootstrapMinEntropy   = 60.0
 )
 
 // BootstrapResult is the outcome of BootstrapAdmin.
@@ -43,8 +34,9 @@ type BootstrapResult struct {
 }
 
 // BootstrapAdmin creates a validated person+user when missing and ensures
-// person PermAdmin and scope PermAdmin. Re-run does not reset an existing password.
-func BootstrapAdmin(ctx context.Context, email string) (*BootstrapResult, error) {
+// person PermAdmin and scope PermAdmin. Re-run does not reset an existing
+// password unless reset is true (then sessions for that user are deleted).
+func BootstrapAdmin(ctx context.Context, email string, reset bool) (*BootstrapResult, error) {
 	email, err := model.NormalizeEmail(email)
 	if err != nil {
 		return nil, err
@@ -57,11 +49,13 @@ func BootstrapAdmin(ctx context.Context, email string) (*BootstrapResult, error)
 
 	created := false
 	var password string
+	userId := personId
 	if personId == "" {
 		personId, err = model.RandomID()
 		if err != nil {
 			return nil, err
 		}
+		userId = personId
 		password, err = randomAdminPassword()
 		if err != nil {
 			return nil, err
@@ -127,10 +121,28 @@ func BootstrapAdmin(ctx context.Context, email string) (*BootstrapResult, error)
 				return nil, err
 			}
 			created = true
+		} else {
+			userId = user.UserId
+			if reset {
+				password, err = randomAdminPassword()
+				if err != nil {
+					return nil, err
+				}
+				hash, err := helper.CryptHash(password, store.PasswordBcryptCost)
+				if err != nil {
+					return nil, err
+				}
+				if err := store.ShibbolethSaveHash(ctx, userId, hash); err != nil {
+					return nil, err
+				}
+				if err := model.SessionsDeleteByUserId(ctx, userId); err != nil {
+					return nil, err
+				}
+				created = true
+			}
 		}
 	}
 
-	userId := personId
 	for _, name := range []string{"person", "scope"} {
 		if err := model.ScopeSave(ctx, userId, name, model.PermAdmin); err != nil {
 			return nil, err
@@ -149,7 +161,7 @@ func bootstrapAdminHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	want := localBootstrapSecret()
+	want := service.LocalBootstrapSecret()
 	if want == "" {
 		http.NotFound(w, r)
 		return
@@ -161,41 +173,20 @@ func bootstrapAdminHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Email string `json:"email"`
+		Email         string `json:"email"`
+		PasswordReset bool   `json:"passwordReset"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	result, err := BootstrapAdmin(service.GetGAEContext(r.Context()), strings.TrimSpace(body.Email))
+	result, err := BootstrapAdmin(service.GetGAEContext(r.Context()), strings.TrimSpace(body.Email), body.PasswordReset)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(result)
-}
-
-func localBootstrapSecret() string {
-	if v, ok := os.LookupEnv("BOOTSTRAP_SECRET"); ok {
-		return strings.TrimSpace(v)
-	}
-	bootstrapSecretMu.Lock()
-	defer bootstrapSecretMu.Unlock()
-	if bootstrapSecretRead {
-		return bootstrapSecret
-	}
-	bootstrapSecretRead = true
-	path := strings.TrimSpace(os.Getenv("BOOTSTRAP_SECRET_FILE"))
-	if path == "" {
-		path = defaultBootstrapSecretFile
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	bootstrapSecret = strings.TrimSpace(string(b))
-	return bootstrapSecret
 }
 
 func randomAdminPassword() (string, error) {

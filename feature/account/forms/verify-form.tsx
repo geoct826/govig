@@ -60,8 +60,8 @@ export function VerifyForm({ onClose }: { onClose?: () => void }) {
         <FormMessage tone="error">{accountCopy.linkInvalid}</FormMessage>
         <AccountLinks
           links={[
-            { href: "/sign-in", label: accountCopy.links.signIn },
-            { href: "/resend", label: accountCopy.links.resendConfirmation },
+            { href: "/account/sign-in", label: accountCopy.links.signIn },
+            { href: "/account/resend", label: accountCopy.links.resendConfirmation },
           ]}
         />
       </VerifyNotice>
@@ -96,7 +96,7 @@ export function VerifyForm({ onClose }: { onClose?: () => void }) {
             onClick={() => {
               void startOver({ input: { token: linkToken } }).then((res) => {
                 if (res.data?.personRegisterRestart.accepted) {
-                  navigate("/register")
+                  navigate("/account/register")
                 }
               })
             }}

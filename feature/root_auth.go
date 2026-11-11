@@ -20,6 +20,8 @@ var rootAuth = map[string]service.RootAccess{
 	"emailChangeVerify":       service.RootPublic,
 	"passwordForget":          service.RootPublic,
 	"passwordReset":           service.RootPublic,
+	"sitePage":                service.RootPublic,
+	"sitePagesNav":            service.RootPublic,
 	"__schema":                service.RootPublic,
 	"__type":                  service.RootPublic,
 
@@ -33,6 +35,14 @@ var rootAuth = map[string]service.RootAccess{
 	"emailChange":    service.RootUser,
 	"passwordChange": service.RootUser,
 	"scopeCreate":    service.RootUser,
+	"pages":          service.RootUser,
+	"pageBlocks":     service.RootUser,
+	"pageCreate":     service.RootUser,
+	"pageUpdate":     service.RootUser,
+	"pageDelete":     service.RootUser,
+	"blockCreate":    service.RootUser,
+	"blockUpdate":    service.RootUser,
+	"blockDelete":    service.RootUser,
 }
 
 // ClassifyRoot is the GraphQL gate classifier for composed schema root fields.
