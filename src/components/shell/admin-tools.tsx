@@ -18,7 +18,7 @@ export function AdminToolsProvider({
   )
 }
 
-/** Tools for the /admin hub; shell owns the list so the hub never globs mounts. */
+/** Tools for the /govig hub; shell owns the list so the hub never globs mounts. */
 export function useAdminTools() {
   return useContext(AdminToolsContext)
 }

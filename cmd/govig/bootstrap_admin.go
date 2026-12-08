@@ -137,7 +137,13 @@ func printBootstrapResult(result *bootstrapResult) {
 	fmt.Printf("email: %s\n", result.Email)
 	fmt.Printf("userId: %s\n", result.UserId)
 	fmt.Printf("personId: %s\n", result.PersonId)
-	fmt.Printf("scopes: person:%d scope:%d\n", model.PermAdmin, model.PermAdmin)
+	fmt.Printf(
+		"scopes: person:%d scope:%d device:%d job:%d\n",
+		model.PermAdmin,
+		model.PermAdmin,
+		model.PermAdmin,
+		model.PermAdmin,
+	)
 	if result.Password != "" {
 		fmt.Printf("password: %s\n", result.Password)
 		fmt.Println("store this password now; it is not saved anywhere else")
@@ -339,7 +345,7 @@ func putPersonWithEmail(ctx context.Context, client *datastore.Client, person *b
 }
 
 func putAdminScopes(ctx context.Context, client *datastore.Client, userId string) error {
-	for _, name := range []string{"person", "scope"} {
+	for _, name := range []string{"person", "scope", "device", "job"} {
 		id := helper.FNVHash(userId + "-" + name)
 		row := &bootstrapScope{
 			ID:         id,

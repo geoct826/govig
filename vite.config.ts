@@ -36,6 +36,7 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
+    watch: { ignored: ["**/apps/mobile/**"] },
     proxy: {
       "/graphql": {
         target: "http://localhost:8080",
@@ -45,6 +46,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.ts", "feature/**/*.test.ts"],
+    include: [
+      "src/**/*.test.ts",
+      "feature/**/*.test.ts",
+      "apps/mobile/**/*.test.ts",
+    ],
   },
 })

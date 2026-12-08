@@ -6,71 +6,61 @@ import {
   getOperationName,
 } from "urql"
 
-import { getGAClientId } from "@/lib/analytics"
 import {
   accessTokenExpired,
   clearSession,
   getAccessToken,
-  setAccessToken,
+  getRefreshToken,
+  hydrateRefreshToken,
+  replaceTokens,
 } from "@/lib/session"
 import { sessionRefresh } from "@/operations"
+
+const refreshRetryPauseMs = 5000
 
 export const client = createClient({
   url: "/graphql",
   preferGetMethod: false,
-  fetchOptions: () => {
-    const headers: Record<string, string> = {}
-    const gaClientId = getGAClientId()
-    if (gaClientId) {
-      headers["X-GA-Client-Id"] = gaClientId
-    }
-    return { credentials: "same-origin" as const, headers }
-  },
+  fetchOptions: { credentials: "same-origin" },
   exchanges: [
     cacheExchange,
     authExchange(async (utils) => {
       let restored = false
-      // Refresh rotates the cookie; a second parallel refresh is stale and
-      // would clearSession. Coalesce so Person + SessionScopes share one call.
+      let refreshBlockedUntil = 0
+      // Refresh rotates the cookie and the body token. A second parallel refresh
+      // is stale and would clearSession. Coalesce so Person + SessionScopes share one call.
       let refreshInflight: Promise<void> | null = null
 
       async function refreshSession() {
+        hydrateRefreshToken()
         restored = true
         if (refreshInflight) {
           await refreshInflight
           return
         }
+        if (Date.now() < refreshBlockedUntil) return
         refreshInflight = (async () => {
           try {
-            const headers: Record<string, string> = {}
-            const gaClientId = getGAClientId()
-            if (gaClientId) {
-              headers["X-GA-Client-Id"] = gaClientId
-            }
-            const result = await utils.mutate(
-              sessionRefresh,
-              {},
-              {
-                fetchOptions: {
-                  credentials: "same-origin",
-                  headers,
-                },
-              }
-            )
-            const nextAccessToken = result.data?.sessionRefresh?.accessToken
-            if (nextAccessToken) {
-              setAccessToken(nextAccessToken)
+            const result = await utils.mutate(sessionRefresh, {
+              refreshToken: getRefreshToken(),
+            })
+            const next = result.data?.sessionRefresh
+            if (next?.accessToken && next.refreshToken) {
+              replaceTokens(next.accessToken, next.refreshToken)
+              refreshBlockedUntil = 0
               return
             }
-            // Soft reject (missing/expired/invalid refresh): empty token, no GraphQL error.
+            // Soft reject (missing/expired/invalid refresh): empty tokens, no GraphQL error.
             // Datastore errors keep the access token so a later request can retry.
             if (result.error) {
+              refreshBlockedUntil = Date.now() + refreshRetryPauseMs
               return
             }
-            if (getAccessToken()) {
+            if (getAccessToken() || getRefreshToken()) {
               clearSession()
             }
           } catch {
+            refreshBlockedUntil = Date.now() + refreshRetryPauseMs
             if (getAccessToken()) {
               clearSession()
             }

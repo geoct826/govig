@@ -7,7 +7,7 @@ import (
 )
 
 func TestRenderMailLinkKeepsFragment(t *testing.T) {
-	const link = "https://govig.example/account/verify#token=abc.def"
+	const link = "https://govig.example/govig/account/verify#token=abc.def"
 	text, html, err := RenderMail("Confirm your email", "Use this link.", link)
 	if err != nil {
 		t.Fatal(err)
@@ -36,13 +36,24 @@ func TestRenderMailEscapesIntro(t *testing.T) {
 	}
 }
 
-func TestSmtp2goPayloadIncludesHTML(t *testing.T) {
-	raw, err := json.Marshal(smtp2goSendBody{
-		Sender:   "no-reply@gctstudio.com",
-		To:       []string{"ada@example.com"},
-		Subject:  "Hello",
-		TextBody: "plain",
-		HTMLBody: "<p>rich</p>",
+func TestMailFromEnv(t *testing.T) {
+	t.Setenv("MAIL_FROM", "hello@verified.example")
+	if got := mailFrom(); got != "hello@verified.example" {
+		t.Fatalf("mailFrom: %s", got)
+	}
+	t.Setenv("MAIL_FROM", "")
+	if got := mailFrom(); got != defaultMailFrom {
+		t.Fatalf("default: %s", got)
+	}
+}
+
+func TestBirdPayloadIncludesHTML(t *testing.T) {
+	raw, err := json.Marshal(birdSendBody{
+		From:    defaultMailFrom,
+		To:      []string{"ada@example.com"},
+		Subject: "Hello",
+		Text:    "plain",
+		HTML:    "<p>rich</p>",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +62,7 @@ func TestSmtp2goPayloadIncludesHTML(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["html_body"] != "<p>rich</p>" || got["text_body"] != "plain" {
+	if got["html"] != "<p>rich</p>" || got["text"] != "plain" {
 		t.Fatalf("payload: %s", raw)
 	}
 }

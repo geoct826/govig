@@ -8,7 +8,7 @@ Validates address, names, and password before enqueue. An `accepted` call hashes
 
 ## Who receives mail
 
-Driven by the person the task re-reads: unverified user → confirm (`/account/verify`); validated user → already-exists note (no token); no user + live invite → fresh invite (`/account/invite`). Otherwise 200 and no send.
+Driven by the person the task re-reads: unverified user → confirm (`/govig/account/verify`); validated user → already-exists note (no token); no user + live invite → fresh invite (`/govig/account/invite`). Otherwise 200 and no send.
 
 ## When used
 

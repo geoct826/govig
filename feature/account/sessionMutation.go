@@ -120,14 +120,19 @@ func failLogin(ctx context.Context, c service.ContextDetail, email, code string)
 	return service.FailOpaque(&c, "WARNING", code, msgLoginOpaque)
 }
 
-func (r *Resolver) SessionRefresh(ctx context.Context) (*sessionDetailResolver, error) {
+func (r *Resolver) SessionRefresh(ctx context.Context, args struct{ RefreshToken *string }) (*sessionDetailResolver, error) {
 	c := newContext(ctx, "Session Refresh")
 	service.Logger(&c, "entered")
 
-	abortRefresh := func(err error) (*sessionDetailResolver, error) {
-		service.Event(&c, "ERROR", "app.error", err.Error())
-		service.ClearRefreshCookie(ctx)
-		return &sessionDetailResolver{c: c, userId: "", accessToken: ""}, nil
+	if args.RefreshToken != nil && strings.TrimSpace(*args.RefreshToken) != "" {
+		var err error
+		ctx, err = service.ContextWithRefreshJWT(ctx, strings.TrimSpace(*args.RefreshToken))
+		if err != nil {
+			service.Event(&c, "WARNING", "auth.refresh_invalid", err.Error())
+			service.ClearRefreshCookie(ctx)
+			return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
+		}
+		c.Ctx = ctx
 	}
 
 	userId, sessionId, _, err := readCookieSession(ctx, c)
@@ -135,29 +140,41 @@ func (r *Resolver) SessionRefresh(ctx context.Context) (*sessionDetailResolver, 
 		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
 	if err != nil {
-		return &sessionDetailResolver{c: c, userId: "", accessToken: ""}, nil
+		return &sessionDetailResolver{c: c, userId: "", accessToken: "", refreshToken: ""}, nil
 	}
 	service.Logger(&c, "refresh user id: "+userId)
 
-	newSessionToken, expiresAt, err := model.SessionUpdate(c.Ctx, userId, sessionId)
-	if err != nil {
-		return abortRefresh(err)
-	}
+	// Keep the current refresh token usable if the access grant cannot be written.
 	accessToken, err := service.AccessJWT(c.Ctx, userId, sessionId)
 	if err != nil {
-		return abortRefresh(err)
+		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+	}
+	newSessionToken, expiresAt, err := model.SessionUpdate(c.Ctx, userId, sessionId)
+	if err != nil {
+		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
 	newRefreshToken, err := service.RefreshJWT(userId, sessionId, newSessionToken, expiresAt)
 	if err != nil {
-		return abortRefresh(err)
+		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
 	service.SetRefreshCookie(ctx, newRefreshToken, expiresAt)
-	return &sessionDetailResolver{c: c, userId: userId, accessToken: accessToken}, nil
+	return &sessionDetailResolver{c: c, userId: userId, accessToken: accessToken, refreshToken: newRefreshToken}, nil
 }
 
-func (r *Resolver) SessionDelete(ctx context.Context) (bool, error) {
+func (r *Resolver) SessionDelete(ctx context.Context, args struct{ RefreshToken *string }) (bool, error) {
 	c := newContext(ctx, "Session Delete")
 	service.Logger(&c, "entered")
+
+	if args.RefreshToken != nil && strings.TrimSpace(*args.RefreshToken) != "" {
+		var err error
+		ctx, err = service.ContextWithRefreshJWT(ctx, strings.TrimSpace(*args.RefreshToken))
+		if err != nil {
+			service.Event(&c, "WARNING", "auth.refresh_invalid", err.Error())
+			service.ClearRefreshCookie(ctx)
+			return true, nil
+		}
+		c.Ctx = ctx
+	}
 
 	userId, sessionId, _, err := readCookieSession(ctx, c)
 	if errors.Is(err, model.ErrSessionUnavailable) {
@@ -171,6 +188,40 @@ func (r *Resolver) SessionDelete(ctx context.Context) (bool, error) {
 		return false, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
 	service.ClearRefreshCookie(ctx)
+	return true, nil
+}
+
+func (r *Resolver) SessionRevoke(ctx context.Context, args struct{ SessionId string }) (bool, error) {
+	c := newContext(ctx, "Session Revoke")
+	callerId := service.GetUserId(ctx)
+	service.Logger(&c, "entered")
+	if err := requireUser(c, callerId); err != nil {
+		return false, err
+	}
+	sessionId := strings.TrimSpace(args.SessionId)
+	if sessionId == "" {
+		return false, service.Fail(&c, "WARNING", EventInputInvalid, "session id required")
+	}
+	rows, err := model.SessionsByUserId(c.Ctx, callerId)
+	if err != nil {
+		return false, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+	}
+	owned := false
+	for _, row := range rows {
+		if row.Id == sessionId {
+			owned = true
+			break
+		}
+	}
+	if !owned {
+		return false, service.Fail(&c, "WARNING", service.EventAuthForbidden, "action not allowed")
+	}
+	if err := model.SessionDelete(c.Ctx, sessionId); err != nil {
+		return false, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+	}
+	if sessionId == service.GetSessionID(ctx) {
+		service.ClearRefreshCookie(ctx)
+	}
 	return true, nil
 }
 

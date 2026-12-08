@@ -25,6 +25,14 @@ func TestVerificationTTL(t *testing.T) {
 	if err != nil || reset != 30*time.Minute {
 		t.Fatalf("reset ttl: %v %v", reset, err)
 	}
+	otp, err := ttlFor(PurposeOTP)
+	if err != nil || otp != 15*time.Minute {
+		t.Fatalf("otp ttl: %v %v", otp, err)
+	}
+	signup, err := ttlFor(PurposeSignup)
+	if err != nil || signup != 30*time.Minute {
+		t.Fatalf("signup ttl: %v %v", signup, err)
+	}
 }
 
 func TestParseTokenRoundTrip(t *testing.T) {

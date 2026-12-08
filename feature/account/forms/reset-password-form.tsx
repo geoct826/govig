@@ -36,7 +36,8 @@ export function ResetPasswordForm({ onClose }: { onClose?: () => void }) {
         void reset({
           input: { token: linkToken, password: value("password") },
         }).then((res) => {
-          openAccessSession(res.data?.passwordReset?.accessToken)
+          const session = res.data?.passwordReset
+          openAccessSession(session?.accessToken, session?.refreshToken)
         })
       }}
     >
@@ -47,7 +48,7 @@ export function ResetPasswordForm({ onClose }: { onClose?: () => void }) {
       {signedIn ? (
         <FormMessage>
           {accountCopy.passwordUpdated}{" "}
-          <a href="/account/profile">{accountCopy.profile.link}</a>
+          <a href="/govig/account/profile">{accountCopy.profile.link}</a>
         </FormMessage>
       ) : null}
     </AccountForm>

@@ -11,7 +11,7 @@ import { requestError } from "@/lib/graphql-error"
 import { openAccessSession } from "@/lib/session"
 import { sessionLogin } from "./operations"
 
-export function SignInForm({ onClose }: { onClose?: () => void }) {
+export function SignInForm({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const [result, signIn] = useMutation(sessionLogin)
 
   return (
@@ -27,16 +27,17 @@ export function SignInForm({ onClose }: { onClose?: () => void }) {
         void signIn({
           input: { email: value("email"), password: value("password") },
         }).then((res) => {
-          if (openAccessSession(res.data?.sessionLogin?.accessToken)) {
-            onClose?.()
+          const session = res.data?.sessionLogin
+          if (openAccessSession(session?.accessToken, session?.refreshToken)) {
+            onSuccess()
           }
         })
       }}
       footer={
         <AccountLinks
           links={[
-            { href: "/account/register", label: accountCopy.links.register },
-            { href: "/account/forgot", label: accountCopy.links.forgotPassword },
+            { href: "/govig/account/register", label: accountCopy.links.register },
+            { href: "/govig/account/forgot", label: accountCopy.links.forgotPassword },
           ]}
         />
       }

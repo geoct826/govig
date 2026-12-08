@@ -6,4 +6,5 @@ var Scopes = []string{
 	"person",
 	"session",
 	"scope",
+	"device",
 }

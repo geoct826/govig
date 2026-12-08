@@ -21,6 +21,7 @@ const (
 	EventPasswordIncorrect  = "auth.password_incorrect"
 	EventEmailNotFound      = "auth.email_not_found"
 	EventLoginLimited       = "auth.login_limited"
+	EventOTPLimited         = "auth.otp_limited"
 	EventTokenRejected      = "auth.token_rejected"
 	EventVerificationLocked = "auth.verification_locked"
 	EventUnverified         = "auth.unverified"
@@ -30,7 +31,10 @@ const (
 	EventInputInvalid       = "account.input_invalid"
 )
 
-const msgLoginOpaque = "email/password not found"
+const (
+	msgLoginOpaque = "email/password not found"
+	msgOTPLimited  = "Too many code request. Please try again in a minute"
+)
 
 type acceptedResolver struct{}
 
@@ -88,6 +92,34 @@ func recordLoginFailure(ctx context.Context, c service.ContextDetail, email stri
 	}
 	_, err := model.RateHit(c.Ctx, store.LoginIPAction, service.GetUserIP(ctx), store.LoginIPLimit, store.LoginIPWindow)
 	return err
+}
+
+func allowOTPMail(c service.ContextDetail, email string) error {
+	allowed, err := model.RateHit(c.Ctx, store.OTPEmailAction, email, store.OTPEmailLimit, store.OTPEmailWindow)
+	if err != nil {
+		return service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+	}
+	if !allowed {
+		return service.Fail(&c, "WARNING", EventOTPLimited, msgOTPLimited)
+	}
+	return nil
+}
+
+func allowOTPDevice(c service.ContextDetail, deviceId string) error {
+	allowed, err := model.RateHit(
+		c.Ctx,
+		store.OTPDeviceAction,
+		deviceId,
+		store.OTPDeviceLimit,
+		store.OTPDeviceWindow,
+	)
+	if err != nil {
+		return service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+	}
+	if !allowed {
+		return service.Fail(&c, "WARNING", EventOTPLimited, msgOTPLimited)
+	}
+	return nil
 }
 
 func allowAccountMail(ctx context.Context, c service.ContextDetail, email, userId string) bool {
@@ -224,7 +256,17 @@ func allowsSelfOr(c service.ContextDetail, callerId, targetId, scope string, nee
 
 func openSession(ctx context.Context, c service.ContextDetail, userId string) (*sessionDetailResolver, error) {
 	service.NoteUser(c.Ctx, userId)
-	sessionToken, sessionId, expiresAt, err := model.SessionSave(c.Ctx, userId)
+	deviceId := service.GetDeviceID(ctx)
+	userAgent := service.GetUserAgent(ctx)
+	if model.ValidDeviceID(deviceId) {
+		if err := model.DeviceTouch(c.Ctx, deviceId, userId, userAgent); err != nil {
+			service.Event(&c, "ERROR", "app.error", err.Error())
+			deviceId = ""
+		}
+	} else {
+		deviceId = ""
+	}
+	sessionToken, sessionId, expiresAt, err := model.SessionSave(c.Ctx, userId, deviceId, userAgent)
 	if err != nil {
 		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
@@ -239,7 +281,15 @@ func openSession(ctx context.Context, c service.ContextDetail, userId string) (*
 		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
 	service.SetRefreshCookie(ctx, refreshToken, expiresAt)
-	return &sessionDetailResolver{c: c, userId: userId, accessToken: accessToken}, nil
+	return &sessionDetailResolver{c: c, userId: userId, accessToken: accessToken, refreshToken: refreshToken}, nil
+}
+
+func provisionPasswordlessUser(c service.ContextDetail, personId string) (string, error) {
+	userId, err := model.UserSave(c.Ctx, personId)
+	if err != nil {
+		return "", service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+	}
+	return userId, nil
 }
 
 var errCookieRejected = errors.New("refresh cookie rejected")

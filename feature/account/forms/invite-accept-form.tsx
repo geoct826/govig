@@ -41,7 +41,8 @@ export function InviteAcceptForm({ onClose }: { onClose?: () => void }) {
             password: value("password"),
           },
         }).then((res) => {
-          openAccessSession(res.data?.inviteAccept?.accessToken)
+          const session = res.data?.inviteAccept
+          openAccessSession(session?.accessToken, session?.refreshToken)
         })
       }}
     >
@@ -50,7 +51,7 @@ export function InviteAcceptForm({ onClose }: { onClose?: () => void }) {
       {signedIn ? (
         <FormMessage>
           {accountCopy.signedIn}{" "}
-          <a href="/account/profile">{accountCopy.profile.link}</a>
+          <a href="/govig/account/profile">{accountCopy.profile.link}</a>
         </FormMessage>
       ) : null}
     </AccountForm>

@@ -13,103 +13,121 @@ import (
 	"time"
 )
 
-const smtp2goSendURL = "https://api.smtp2go.com/v3/email/send"
-
-// Default when SMTP2GO_API_KEY_FILE is unset (matches app.yaml / config/prod.env).
-const defaultSmtp2goAPIKeyFile = "env/prod/smtp2go_api_key"
-
-var (
-	smtp2goKeyMu   sync.Mutex
-	smtp2goKey     string
-	smtp2goKeyRead bool
+const (
+	birdSendPathUS = "https://us1.platform.bird.com/v1/email/messages"
+	birdSendPathEU = "https://eu1.platform.bird.com/v1/email/messages"
+	// Default when BIRD_API_KEY_FILE is unset (matches app.yaml / config/prod.env).
+	defaultBirdAPIKeyFile = "env/prod/bird_api_key"
+	defaultMailFrom       = "no-reply@gctstudio.com"
 )
 
-func smtp2goAPIKeyFile() string {
-	if v := strings.TrimSpace(os.Getenv("SMTP2GO_API_KEY_FILE")); v != "" {
+func mailFrom() string {
+	if v := strings.TrimSpace(os.Getenv("MAIL_FROM")); v != "" {
 		return v
 	}
-	return defaultSmtp2goAPIKeyFile
+	return defaultMailFrom
 }
 
-func loadSmtp2goAPIKey() (string, error) {
-	path := smtp2goAPIKeyFile()
-	smtp2goKeyMu.Lock()
-	defer smtp2goKeyMu.Unlock()
-	if smtp2goKeyRead {
-		if smtp2goKey == "" {
-			return "", fmt.Errorf("smtp2go api key file %q is empty", path)
-		}
-		return smtp2goKey, nil
+var (
+	birdKeyMu   sync.Mutex
+	birdKey     string
+	birdKeyRead bool
+)
+
+func birdAPIKeyFile() string {
+	if v := strings.TrimSpace(os.Getenv("BIRD_API_KEY_FILE")); v != "" {
+		return v
 	}
-	smtp2goKeyRead = true
+	return defaultBirdAPIKeyFile
+}
+
+func loadBirdAPIKey() (string, error) {
+	path := birdAPIKeyFile()
+	birdKeyMu.Lock()
+	defer birdKeyMu.Unlock()
+	if birdKeyRead {
+		if birdKey == "" {
+			return "", fmt.Errorf("bird api key file %q is empty", path)
+		}
+		return birdKey, nil
+	}
+	birdKeyRead = true
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read smtp2go api key file %q: %w", path, err)
+		return "", fmt.Errorf("read bird api key file %q: %w", path, err)
 	}
-	smtp2goKey = strings.TrimSpace(string(b))
-	if smtp2goKey == "" {
-		return "", fmt.Errorf("smtp2go api key file %q is empty", path)
+	birdKey = strings.TrimSpace(string(b))
+	if birdKey == "" {
+		return "", fmt.Errorf("bird api key file %q is empty", path)
 	}
-	return smtp2goKey, nil
+	return birdKey, nil
 }
 
-type smtp2goSendBody struct {
-	Sender   string   `json:"sender"`
-	To       []string `json:"to"`
-	Subject  string   `json:"subject"`
-	TextBody string   `json:"text_body"`
-	HTMLBody string   `json:"html_body,omitempty"`
+func birdSendURL(apiKey string) string {
+	if strings.HasPrefix(apiKey, "bk_eu1_") {
+		return birdSendPathEU
+	}
+	return birdSendPathUS
 }
 
-// EmailSender posts HTML and a text alternative. Production uses SMTP2GO;
+type birdSendBody struct {
+	From    string   `json:"from"`
+	To      []string `json:"to"`
+	Subject string   `json:"subject"`
+	Text    string   `json:"text,omitempty"`
+	HTML    string   `json:"html,omitempty"`
+}
+
+// EmailSender posts HTML and a text alternative. Production uses Bird;
 // tests replace this with a fake (same pattern as gcsAPIBase).
-var EmailSender = emailSenderSMTP2GO
+var EmailSender = emailSenderBird
 
-// emailSenderSMTP2GO posts to SMTP2GO's /v3/email/send endpoint.
-// The API key is read from SMTP2GO_API_KEY_FILE (default env/prod/smtp2go_api_key).
-func emailSenderSMTP2GO(toEmail, subject, textBody, htmlBody string) error {
-	apiKey, err := loadSmtp2goAPIKey()
+// emailSenderBird posts to Bird's /v1/email/messages endpoint.
+// The API key is read from BIRD_API_KEY_FILE (default env/prod/bird_api_key).
+func emailSenderBird(toEmail, subject, textBody, htmlBody string) error {
+	apiKey, err := loadBirdAPIKey()
 	if err != nil {
 		return err
 	}
 
-	payload := smtp2goSendBody{
-		Sender:   "no-reply@gctstudio.com",
-		To:       []string{toEmail},
-		Subject:  subject,
-		TextBody: textBody,
-		HTMLBody: htmlBody,
+	payload := birdSendBody{
+		From:    mailFrom(),
+		To:      []string{toEmail},
+		Subject: subject,
+		Text:    textBody,
+		HTML:    htmlBody,
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("marshal smtp2go body: %w", err)
+		return fmt.Errorf("marshal bird body: %w", err)
 	}
 
-	req, err := http.NewRequest(http.MethodPost, smtp2goSendURL, bytes.NewReader(raw))
+	req, err := http.NewRequest(http.MethodPost, birdSendURL(apiKey), bytes.NewReader(raw))
 	if err != nil {
-		return fmt.Errorf("build smtp2go request: %w", err)
+		return fmt.Errorf("build bird request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Smtp2go-Api-Key", apiKey)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Accept", "application/json")
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("smtp2go request: %w", err)
+		return fmt.Errorf("bird request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
-	return smtp2goResult(resp.StatusCode, resp.Status, respBody, err)
+	return birdResult(resp.StatusCode, resp.Status, respBody, err)
 }
 
-func smtp2goResult(statusCode int, status string, body []byte, readErr error) error {
+func birdResult(statusCode int, status string, body []byte, readErr error) error {
 	if readErr != nil {
-		return fmt.Errorf("read smtp2go response: %w", readErr)
+		return fmt.Errorf("read bird response: %w", readErr)
 	}
-	if statusCode != http.StatusOK {
-		return fmt.Errorf("smtp2go: status %s: %s", status, strings.TrimSpace(string(body)))
+	// Bird accepts sends with 202 Accepted.
+	if statusCode != http.StatusAccepted {
+		return fmt.Errorf("bird: status %s: %s", status, strings.TrimSpace(string(body)))
 	}
 	return nil
 }

@@ -34,7 +34,9 @@ func TestBootstrapAdminCreatesAndElevates(t *testing.T) {
 	}
 	wantPerson := fmt.Sprintf("person:%d", model.PermAdmin)
 	wantScope := fmt.Sprintf("scope:%d", model.PermAdmin)
-	if !contains(scopes, wantPerson) || !contains(scopes, wantScope) {
+	wantDevice := fmt.Sprintf("device:%d", model.PermAdmin)
+	wantJob := fmt.Sprintf("job:%d", model.PermAdmin)
+	if !contains(scopes, wantPerson) || !contains(scopes, wantScope) || !contains(scopes, wantDevice) || !contains(scopes, wantJob) {
 		t.Fatalf("scopes: %v", scopes)
 	}
 

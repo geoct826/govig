@@ -41,6 +41,6 @@ describe("navigate", () => {
 
 describe("overlay memory via navigate module self-check paths", () => {
   it("overlayReturnPath still defaults without navigate install", () => {
-    expect(overlayReturnPath()).toBe("/")
+    expect(overlayReturnPath()).toBe("/govig")
   })
 })

@@ -26,6 +26,10 @@ type emailAddress struct {
 	PersonId string `datastore:"PersonId,noindex"`
 }
 
+// EmailClaimPrototype returns the EmailAddress entity. cmd/govig compares its
+// datastore tags with the cloud CLI copy.
+func EmailClaimPrototype() any { return emailAddress{} }
+
 var ErrEmailTaken = errors.New("email taken")
 
 const (

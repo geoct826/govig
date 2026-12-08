@@ -26,7 +26,8 @@ const (
 
 func TestMain(m *testing.M) {
 	// account tests do not import feature/, so wiregen's init never runs.
-	model.SetKnownScopeModels(Scopes)
+	// Bootstrap also grants job. This package does not import feature/, so wiregen never runs.
+	model.SetKnownScopeModels(append(append([]string{}, Scopes...), "job"))
 	if err := initJWT(); err != nil {
 		fmt.Fprintf(os.Stderr, "test jwt: %v\n", err)
 		os.Exit(1)
@@ -41,6 +42,15 @@ func mutationCtx(t *testing.T, userId string) context.Context {
 		ctx = context.WithValue(ctx, service.UserIdKey, userId)
 	}
 	return context.WithValue(ctx, service.ResponseWriterKey, httptest.NewRecorder())
+}
+
+func deviceCtx(t *testing.T, ctx context.Context) context.Context {
+	t.Helper()
+	id, err := model.DeviceCreate(service.GetGAEContext(ctx), "govig-test")
+	if err != nil {
+		t.Fatalf("device: %v", err)
+	}
+	return service.ContextWithDeviceID(ctx, id)
 }
 
 func cookieCtx(t *testing.T, jwt string) context.Context {
@@ -223,8 +233,8 @@ func TestSessionRefreshRotatesSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx = cookieCtx(t, jwt)
-	got, err = (&Resolver{}).SessionRefresh(ctx)
-	if err != nil || got == nil || got.UserId() != userId || got.AccessToken() == "" {
+	got, err = (&Resolver{}).SessionRefresh(ctx, struct{ RefreshToken *string }{})
+	if err != nil || got == nil || got.UserId() != userId || got.AccessToken() == "" || got.RefreshToken() == "" {
 		t.Fatalf("refresh: %+v %v", got, err)
 	}
 	rotated, err := service.VerifyToken(refreshCookie(t, ctx))
@@ -254,7 +264,7 @@ func TestSessionDeleteRemovesSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok, err := (&Resolver{}).SessionDelete(cookieCtx(t, jwt))
+	ok, err := (&Resolver{}).SessionDelete(cookieCtx(t, jwt), struct{ RefreshToken *string }{})
 	if err != nil || !ok {
 		t.Fatalf("delete: %v %v", ok, err)
 	}
@@ -268,14 +278,230 @@ func TestSessionDeleteRemovesSession(t *testing.T) {
 	}
 }
 
+func TestSessionRefreshViaArgument(t *testing.T) {
+	ctx := mutationCtx(t, "")
+	_, userId := seedPerson(t, ctx, "ada@example.com", true)
+	got, err := (&Resolver{}).SessionLogin(ctx, struct{ Input SessionInput }{
+		Input: SessionInput{Email: "ada@example.com", Password: testPass},
+	})
+	if err != nil || got == nil || got.RefreshToken() == "" {
+		t.Fatalf("login: %+v %v", got, err)
+	}
+	jwt := got.RefreshToken()
+	fresh := mutationCtx(t, "")
+	got, err = (&Resolver{}).SessionRefresh(fresh, struct{ RefreshToken *string }{RefreshToken: &jwt})
+	if err != nil || got == nil || got.UserId() != userId || got.AccessToken() == "" || got.RefreshToken() == "" {
+		t.Fatalf("refresh arg: %+v %v", got, err)
+	}
+	if got.RefreshToken() == jwt {
+		t.Fatal("refresh token was not rotated")
+	}
+}
+
+func TestSessionCodeRequestOncePerMinute(t *testing.T) {
+	ctx := deviceCtx(t, mutationCtx(t, ""))
+	email := "otp.rate@example.com"
+	got, err := (&Resolver{}).SessionCodeRequest(ctx, struct{ Input EmailInput }{
+		Input: EmailInput{Email: email},
+	})
+	if err != nil || got == nil || !got.Accepted() {
+		t.Fatalf("first: %+v %v", got, err)
+	}
+	gae := service.GetGAEContext(ctx)
+	blocked, err := model.RateBlocked(gae, store.OTPEmailAction, email, store.OTPEmailLimit, store.OTPEmailWindow)
+	if err != nil || !blocked {
+		t.Fatalf("otp rate after first: blocked=%v err=%v", blocked, err)
+	}
+	got, err = (&Resolver{}).SessionCodeRequest(ctx, struct{ Input EmailInput }{
+		Input: EmailInput{Email: email},
+	})
+	api, ok := err.(*service.APIError)
+	if got != nil || !ok || api.Code != EventOTPLimited || api.Message != msgOTPLimited {
+		t.Fatalf("second: got=%+v err=%#v", got, err)
+	}
+}
+
+func TestSessionCodeSignupFlow(t *testing.T) {
+	ctx := deviceCtx(t, mutationCtx(t, ""))
+	_, err := (&Resolver{}).SessionCodeRequest(ctx, struct{ Input EmailInput }{
+		Input: EmailInput{Email: "otp@example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	person, err := personByEmail(newContext(ctx, "test"), "otp@example.com")
+	if err != nil || person == nil || person.Validated {
+		t.Fatalf("person: %+v %v", person, err)
+	}
+	code, _, err := store.MintOTP(ctx, person.Id, "otp-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := (&Resolver{}).SessionCodeVerify(ctx, struct{ Input SessionCodeVerifyInput }{
+		Input: SessionCodeVerifyInput{Email: "otp@example.com", Code: code},
+	})
+	if err != nil || got == nil || !got.NeedsName() || got.SignupToken() == "" || got.Session() != nil {
+		t.Fatalf("verify: %+v %v", got, err)
+	}
+	session, err := (&Resolver{}).PersonCodeComplete(ctx, struct{ Input PersonCodeCompleteInput }{
+		Input: PersonCodeCompleteInput{SignupToken: got.SignupToken(), FirstName: "Ada", LastName: "Lovelace"},
+	})
+	if err != nil || session == nil || session.AccessToken() == "" {
+		t.Fatalf("complete: %+v %v", session, err)
+	}
+	person, err = model.PersonGet(ctx, person.Id)
+	if err != nil || !person.Validated || person.FirstName != "Ada" {
+		t.Fatalf("named: %+v %v", person, err)
+	}
+	exists, err := store.ShibbolethExists(ctx, session.UserId())
+	if err != nil || exists {
+		t.Fatalf("passwordless: %v %v", exists, err)
+	}
+}
+
+func TestSessionCodeVerifyOpensSession(t *testing.T) {
+	ctx := deviceCtx(t, mutationCtx(t, ""))
+	personId, userId := seedPerson(t, ctx, "otp.login@example.com", true)
+	code, _, err := store.MintOTP(ctx, personId, "otp-login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := (&Resolver{}).SessionCodeVerify(ctx, struct{ Input SessionCodeVerifyInput }{
+		Input: SessionCodeVerifyInput{Email: "otp.login@example.com", Code: code},
+	})
+	if err != nil || got == nil || got.NeedsName() || got.Session() == nil || got.Session().UserId() != userId {
+		t.Fatalf("verify: %+v %v", got, err)
+	}
+	deviceId := service.GetDeviceID(ctx)
+	rows, err := model.SessionsByUserId(service.GetGAEContext(ctx), userId)
+	if err != nil || len(rows) == 0 || rows[0].DeviceId != deviceId {
+		t.Fatalf("session device: %+v %v", rows, err)
+	}
+}
+
+func TestDeviceRegisterIdempotent(t *testing.T) {
+	ctx := mutationCtx(t, "")
+	first, err := (&Resolver{}).DeviceRegister(ctx)
+	if err != nil || first == nil || !model.ValidDeviceID(first.Id()) {
+		t.Fatalf("first: %+v %v", first, err)
+	}
+	again, err := (&Resolver{}).DeviceRegister(service.ContextWithDeviceID(ctx, first.Id()))
+	if err != nil || again == nil || again.Id() != first.Id() {
+		t.Fatalf("again: %+v %v", again, err)
+	}
+}
+
+func TestSessionCodeRequestReplacesUnknownDevice(t *testing.T) {
+	ctx := mutationCtx(t, "")
+	staleID := "00000000000000000000000000000000"
+	staleCtx := service.ContextWithDeviceID(ctx, staleID)
+	args := struct{ Input EmailInput }{Input: EmailInput{Email: "otp.device@example.com"}}
+	resolver := &Resolver{}
+	got, err := resolver.SessionCodeRequest(staleCtx, args)
+	api, ok := err.(*service.APIError)
+	if got != nil || !ok || api.Code != EventDeviceUnknown {
+		t.Fatalf("unknown device: got=%+v err=%v", got, err)
+	}
+	device, err := resolver.DeviceRegister(staleCtx)
+	if err != nil || device == nil || device.Id() == staleID {
+		t.Fatalf("register replacement: got=%+v err=%v", device, err)
+	}
+	got, err = resolver.SessionCodeRequest(service.ContextWithDeviceID(ctx, device.Id()), args)
+	if err != nil || got == nil || !got.Accepted() {
+		t.Fatalf("retry with replacement: got=%+v err=%v", got, err)
+	}
+}
+
+func TestSessionRevokeOtherDevice(t *testing.T) {
+	ctx := deviceCtx(t, mutationCtx(t, ""))
+	personId, userId := seedPerson(t, ctx, "otp.revoke@example.com", true)
+	code, _, err := store.MintOTP(ctx, personId, "otp-revoke")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := (&Resolver{}).SessionCodeVerify(ctx, struct{ Input SessionCodeVerifyInput }{
+		Input: SessionCodeVerifyInput{Email: "otp.revoke@example.com", Code: code},
+	})
+	if err != nil || got == nil || got.Session() == nil {
+		t.Fatalf("verify: %+v %v", got, err)
+	}
+	rows, err := model.SessionsByUserId(service.GetGAEContext(ctx), userId)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("sessions: %+v %v", rows, err)
+	}
+	authed := mutationCtx(t, userId)
+	authed = context.WithValue(authed, service.SessionIDKey, rows[0].Id)
+	ok, err := (&Resolver{}).SessionRevoke(authed, struct{ SessionId string }{SessionId: rows[0].Id})
+	if err != nil || !ok {
+		t.Fatalf("revoke: %v %v", ok, err)
+	}
+	rows, err = model.SessionsByUserId(service.GetGAEContext(ctx), userId)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("after revoke: %+v %v", rows, err)
+	}
+}
+
+func TestSessionCodeVerifyClearsOTPRateLimit(t *testing.T) {
+	ctx := deviceCtx(t, mutationCtx(t, ""))
+	email := "otp.clear@example.com"
+	if _, err := (&Resolver{}).SessionCodeRequest(ctx, struct{ Input EmailInput }{
+		Input: EmailInput{Email: email},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gae := service.GetGAEContext(ctx)
+	blocked, err := model.RateBlocked(gae, store.OTPEmailAction, email, store.OTPEmailLimit, store.OTPEmailWindow)
+	if err != nil || !blocked {
+		t.Fatalf("otp rate after request: blocked=%v err=%v", blocked, err)
+	}
+	person, err := personByEmail(newContext(ctx, "test"), email)
+	if err != nil || person == nil {
+		t.Fatalf("person: %+v %v", person, err)
+	}
+	code, _, err := store.MintOTP(ctx, person.Id, "otp-clear")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Resolver{}).SessionCodeVerify(ctx, struct{ Input SessionCodeVerifyInput }{
+		Input: SessionCodeVerifyInput{Email: email, Code: code},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	blocked, err = model.RateBlocked(gae, store.OTPEmailAction, email, store.OTPEmailLimit, store.OTPEmailWindow)
+	if err != nil || blocked {
+		t.Fatalf("otp rate after verify: blocked=%v err=%v", blocked, err)
+	}
+	got, err := (&Resolver{}).SessionCodeRequest(ctx, struct{ Input EmailInput }{
+		Input: EmailInput{Email: email},
+	})
+	if err != nil || got == nil || !got.Accepted() {
+		t.Fatalf("request after verify: %+v %v", got, err)
+	}
+}
+
+func TestSessionCodeVerifyWrongCode(t *testing.T) {
+	ctx := mutationCtx(t, "")
+	personId, _ := seedPerson(t, ctx, "otp.bad@example.com", true)
+	if _, _, err := store.MintOTP(ctx, personId, "otp-bad"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := (&Resolver{}).SessionCodeVerify(ctx, struct{ Input SessionCodeVerifyInput }{
+		Input: SessionCodeVerifyInput{Email: "otp.bad@example.com", Code: "000000"},
+	})
+	api, ok := err.(*service.APIError)
+	if !ok || api.Message != "invalid code" {
+		t.Fatalf("wrong code: %#v", err)
+	}
+}
+
 func TestSessionsDeleteRemovesAll(t *testing.T) {
 	ctx := mutationCtx(t, "")
 	_, userId := seedPerson(t, ctx, "ada@example.com", true)
-	if _, _, _, err := model.SessionSave(ctx, userId); err != nil {
+	if _, _, _, err := model.SessionSave(ctx, userId, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(time.Second) // SessionSave keys on RFC3339 seconds
-	if _, _, _, err := model.SessionSave(ctx, userId); err != nil {
+	if _, _, _, err := model.SessionSave(ctx, userId, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	n, err := model.SessionCountByUserId(ctx, userId)
@@ -569,4 +795,39 @@ func mustID(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestConcurrentSessionCodeVerifyConsumesOnce(t *testing.T) {
+	ctx := mutationCtx(t, "")
+	personId, _ := seedPerson(t, ctx, "otp.concurrent@example.com", true)
+	code, _, err := store.MintOTP(ctx, personId, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := struct{ Input SessionCodeVerifyInput }{
+		Input: SessionCodeVerifyInput{Email: "otp.concurrent@example.com", Code: code},
+	}
+	results := make(chan error, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			request := context.WithValue(ctx, service.ResponseWriterKey, httptest.NewRecorder())
+			<-start
+			_, err := (&Resolver{}).SessionCodeVerify(request, args)
+			results <- err
+		}()
+	}
+	close(start)
+	successes := 0
+	for range 2 {
+		err := <-results
+		if err == nil {
+			successes++
+		} else if err.Error() != "invalid code" {
+			t.Fatal(err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("expected one successful verification, got %d", successes)
+	}
 }

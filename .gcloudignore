@@ -29,6 +29,7 @@ tsconfig.node.json
 NOTICE
 
 # Not part of the App Engine service
+apps/mobile/
 docs/
 .cursor/
 cmd/
@@ -45,3 +46,7 @@ govig-stage-bot/
 
 # The rules above also match files inside the built app. Put that back.
 !dist/**
+/dist/product/
+/firebase.json
+/.firebaserc
+/.firebase/

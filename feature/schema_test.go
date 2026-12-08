@@ -38,8 +38,8 @@ func TestRetiredAccountMutationsAreGone(t *testing.T) {
 			t.Fatalf("schema still contains %s", gone)
 		}
 	}
-	if strings.Contains(schema, "sessionRefresh(") {
-		t.Fatalf("sessionRefresh still takes an argument")
+	if !strings.Contains(schema, "sessionRefresh(refreshToken: String)") {
+		t.Fatalf("sessionRefresh missing optional refreshToken")
 	}
 }
 

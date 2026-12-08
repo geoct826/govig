@@ -1,38 +1,33 @@
 # Google Analytics (GA4), Ads, and Search Console
 
-When `GA_MEASUREMENT_ID` is set, the SPA loads gtag on **public** URLs and sends a page view. Client navigation (`docs/navigation.md`) also sends a GA4 `page_view` on each public in-app move. Empty measurement id keeps GA4 off (local default). Optional Google Ads and Search Console keys follow the same empty-means-off pattern. Public operator description lives on `/operate`.
-
-## Public vs signed-in
-
-A path that matches a feature `page` with `signedIn: true`, or any registered admin path, does not load gtag. Every other URL does, including CMS Home pages and account overlays (`/account/sign-in`, `/account/register`, and the rest). New domains inherit this from the mount flag; no per-page script. Search Console verification meta is in `index.html` for every path when configured (not gated by signed-in).
+GA4 runs in Expo web on published CMS pages. The app sends a page view after the public page renders and on navigation to a different published page. The event uses the title and page URL without a query string or fragment. Account and protected routes have no explicit page views. When the public page loses focus to another route, the app disables its GA4 tag until an eligible page is active again.
 
 ## Config
 
 | Variable | Role |
 | --- | --- |
-| `GA_MEASUREMENT_ID` | GA4 stream id (`G-…`). Non-secret. Empty = off. |
-| `GA_API_SECRET_FILE` | Path to Measurement Protocol API secret under `env/<env>/` (gitignored). |
-| `GOOGLE_ADS_ID` | Google Ads id (`AW-…`). Empty = no Ads gtag config. |
-| `GOOGLE_ADS_CONVERSIONS` | Comma list `event:label` (label is the suffix after `AW-…/`). Example: `sign_up:AbCdEf`. Empty = Ads tag only (remarketing); no conversion hits. |
-| `GOOGLE_SITE_VERIFICATION` | Search Console HTML-tag token. Empty = no meta. |
+| `GA_MEASUREMENT_ID` | GA4 web stream ID (`G-…`). Empty disables GA4. |
+| `GA_API_SECRET_FILE` | Path to the optional Measurement Protocol secret under `env/<env>/`. |
+| `GOOGLE_ADS_ID` | Google Ads tag ID for Vite (`AW-…`). Empty disables the Ads tag. |
+| `GOOGLE_ADS_CONVERSIONS` | Comma-separated `event:label` pairs for Vite Google Ads conversions. |
+| `GOOGLE_SITE_VERIFICATION` | Search Console HTML-tag token. Empty omits verification markup. |
 
-`govig dev` and `govig build` copy those non-secret ids into `VITE_*` for the Vite app (`cmd/govig` `viteEnv`). The Go service reads `GA_MEASUREMENT_ID` and the API secret file at runtime. Paths are `docs/config.md`.
+`govig dev` and `govig build product stage|prod` pass the stream ID to Expo as `EXPO_PUBLIC_GA_MEASUREMENT_ID`. Set that public variable in the shell for direct npm Expo commands. Use a separate stream for staging if you want to test without adding traffic to production reports. The Go API still reads `GA_MEASUREMENT_ID` and the optional secret file at runtime.
 
 ## Integrate GA4
 
-1. Create a GA4 property and a Web data stream for the site origin. Copy the Measurement ID (`G-…`).
-2. Set `GA_MEASUREMENT_ID` in `config/prod.env` / `config/stage.env` (or `config/dev.env` for local).
-3. Optional: create a Measurement Protocol API secret on the stream. Write the secret to the file named by `GA_API_SECRET_FILE` (gitignored under `env/<env>/`).
-4. Deploy or restart `govig dev` so Vite gets `VITE_GA_MEASUREMENT_ID`. Open a public URL and confirm a page view in GA4 Realtime.
-5. Code: [`src/lib/analytics.ts`](../src/lib/analytics.ts) `initAnalytics` loads gtag and configs the measurement id. Client id flows to GraphQL as below.
+1. Create or select a GA4 web data stream for the Expo product origin. Copy its measurement ID to `GA_MEASUREMENT_ID` in the matching config file.
+2. In that stream’s Enhanced Measurement settings, turn off **Page changes based on browser history events**. Govig sends the page views itself. [Google Analytics manual page views](https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag)
+3. Rebuild and publish Expo web. Open Home, then follow a CMS link. Check that each page appears once in GA4 Realtime or DebugView.
+4. Optional: create a Measurement Protocol secret for the same stream. Save it in the file named by `GA_API_SECRET_FILE`.
 
 ## Integrate Google Ads
 
 1. In Google Ads, copy the account tag id (`AW-…`). Set `GOOGLE_ADS_ID` in config. Restart/rebuild so Vite gets `VITE_GOOGLE_ADS_ID`.
-2. On a public path, `initAnalytics` also runs `gtag('config', AW-…)`. An empty conversions map still loads the tag (remarketing / audiences).
+2. On an eligible Vite path, `initAds` also runs `gtag('config', AW-…)`. An empty conversions map still loads the tag (remarketing / audiences).
 3. Create a conversion action. Copy its label (the suffix after `AW-…/`).
 4. Set `GOOGLE_ADS_CONVERSIONS` to `eventName:label` (comma-separated for several). Example: `sign_up:AbCdEf`.
-5. On the client success path, call `trackEvent('eventName')` from `@/lib/analytics`. That sends a GA4 `event` when measurement id is set, and an Ads `conversion` with `send_to: AW-…/label` when the name is in the map. No product call sites ship by default — add the call where the conversion actually happens.
+5. On the client success path, call `trackEvent('eventName')` from `@/lib/analytics`. That sends an Ads `conversion` with `send_to: AW-…/label` when the name is in the map. No product call sites ship by default — add the call where the conversion actually happens.
 6. Optional console path: GA4 Admin → Product links → Google Ads. Import GA4 key events as Ads conversions without `GOOGLE_ADS_CONVERSIONS`. Server `service.TrackEvent` stays Measurement Protocol only (GA4); it does not fire Ads `send_to` hits.
 
 ## Integrate Search Console
@@ -44,7 +39,7 @@ A path that matches a feature `page` with `signedIn: true`, or any registered ad
 
 ## Client id on GraphQL
 
-After gtag assigns a client id, the urql client sends it as `X-GA-Client-Id` on `/graphql`. Middleware stores it on the request context as `service.GetGAClientID(ctx)`. CORS allows that header.
+After gtag assigns a client id, the Expo web client can send it as `X-GA-Client-Id` on its CMS queries while a public page is active. Middleware stores it on the request context as `service.GetGAClientID(ctx)`. CORS allows that header.
 
 ## Backend events
 

@@ -9,7 +9,8 @@ env_variables:
   PUBLIC_BASE_URL: 'https://govig.com'
   CORS_ORIGINS: 'https://govig.com'
   TASK_QUEUE_SECRET_FILE: env/prod/task_queue_secret
-  SMTP2GO_API_KEY_FILE: env/prod/smtp2go_api_key
+  BIRD_API_KEY_FILE: env/prod/bird_api_key
+  MAIL_FROM: 'no-reply@gctstudio.com'
   GA_MEASUREMENT_ID: ''
   GA_API_SECRET_FILE: env/prod/ga_api_secret
   GAE_APP_ENGINE_APIS: 'true'
@@ -17,6 +18,9 @@ env_variables:
 app_engine_apis: true
 
 handlers:
+- url: /tasks(/.*)?$
+  script: _go_app
+
 - url: /assets
   static_dir: dist/app/assets
 

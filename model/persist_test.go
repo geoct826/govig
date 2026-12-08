@@ -85,7 +85,7 @@ func TestScopesGetFromUserIdImmediate(t *testing.T) {
 
 func TestSessionSaveRoundTrip(t *testing.T) {
 	ctx := dstest.Context(t)
-	token, sessionId, _, err := SessionSave(ctx, "u1")
+	token, sessionId, _, err := SessionSave(ctx, "u1", "", "")
 	if err != nil || token == "" || sessionId == "" {
 		t.Fatalf("save: %s %s %v", token, sessionId, err)
 	}
@@ -96,5 +96,35 @@ func TestSessionSaveRoundTrip(t *testing.T) {
 	n, err := SessionsDeleteExpired(ctx, time.Now().Add(time.Hour), 0)
 	if err != nil || n != 0 {
 		t.Fatalf("live session deleted: %d %v", n, err)
+	}
+}
+
+func TestSessionsOpenedTogetherRemainIndependent(t *testing.T) {
+	ctx := dstest.Context(t)
+	type saved struct {
+		id, token string
+		err       error
+	}
+	results := make(chan saved, 2)
+	for _, device := range []string{"first", "second"} {
+		go func() {
+			token, id, _, err := SessionSave(ctx, "same-user", device, "")
+			results <- saved{id, token, err}
+		}()
+	}
+	first, second := <-results, <-results
+	if first.err != nil || second.err != nil || first.id == second.id {
+		t.Fatalf("sessions must be distinct: %q, %q, errors %v, %v", first.id, second.id, first.err, second.err)
+	}
+	for _, session := range []saved{first, second} {
+		if state, err := SessionCheck(ctx, session.id, session.token); err != nil || state != SessionCurrent {
+			t.Fatalf("session state %v, err %v", state, err)
+		}
+	}
+	if err := SessionDelete(ctx, first.id); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := SessionCheck(ctx, second.id, second.token); err != nil || state != SessionCurrent {
+		t.Fatalf("other session state %v, err %v", state, err)
 	}
 }

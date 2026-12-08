@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"math/big"
 	"strings"
 	"time"
 
@@ -16,16 +18,25 @@ import (
 	"google.golang.org/appengine/v2/datastore"
 )
 
+func SignupTokenStatusRateAllowed(ctx context.Context, ip string) (bool, error) {
+	return model.RateHit(ctx, SignupTokenStatusIPAction, ip, SignupTokenStatusIPLimit, SignupTokenStatusIPWindow)
+}
+
 const (
 	PurposeRegister         = "register"
 	PurposeInvite           = "invite"
 	PurposeReset            = "reset"
 	PurposeChange           = "change"
+	PurposeOTP              = "otp"
+	PurposeSignup           = "signup"
 	registerTTL             = 24 * time.Hour
 	changeTTL               = 24 * time.Hour
 	inviteTTL               = 7 * 24 * time.Hour
 	resetTTL                = 30 * time.Minute
+	otpTTL                  = 15 * time.Minute
+	signupTTL               = 30 * time.Minute
 	maxVerificationAttempts = 5
+	otpModulus              = 1000000
 	emailVerificationKind   = "EmailVerification"
 )
 
@@ -147,6 +158,36 @@ func ReleaseOthers(ctx context.Context, personId, purpose string, keep *datastor
 		}
 	}
 	return names, errors.Join(errs...)
+}
+
+// SignupStatus is a read-only signup-token check; it does not consume the token or increment Attempts.
+type SignupStatus struct {
+	Valid     bool
+	Reason    string
+	ExpiresAt time.Time
+}
+
+func EmailVerificationSignupStatus(ctx context.Context, token string, now time.Time) SignupStatus {
+	id, secret, err := parseToken(token)
+	if err != nil {
+		return SignupStatus{Reason: "invalid"}
+	}
+	key := datastore.NewKey(ctx, emailVerificationKind, id, 0, nil)
+	var row EmailVerification
+	if err := datastore.Get(ctx, key, &row); err != nil {
+		return SignupStatus{Reason: "invalid"}
+	}
+	if row.Purpose != PurposeSignup {
+		return SignupStatus{Reason: "invalid"}
+	}
+	if !tokenHashMatches(secret, row.TokenHash) {
+		return SignupStatus{Reason: "invalid"}
+	}
+	exp := row.ExpiresAt.UTC()
+	if row.Attempts >= maxVerificationAttempts || !row.ExpiresAt.After(now) {
+		return SignupStatus{Reason: "expired", ExpiresAt: exp}
+	}
+	return SignupStatus{Valid: true, ExpiresAt: exp}
 }
 
 func EmailVerificationUsable(ctx context.Context, token, purpose string) (bool, error) {
@@ -295,9 +336,136 @@ func ttlFor(purpose string) (time.Duration, error) {
 		return resetTTL, nil
 	case PurposeChange:
 		return changeTTL, nil
+	case PurposeOTP:
+		return otpTTL, nil
+	case PurposeSignup:
+		return signupTTL, nil
 	default:
 		return 0, errors.New("invalid purpose")
 	}
+}
+
+// MintOTP creates a 6-digit code for App passwordless sign-in. PendingToken holds the raw code for the mail task.
+func MintOTP(ctx context.Context, personId, taskName string) (string, *datastore.Key, error) {
+	rows, keys, err := PurposeVerifications(ctx, personId, PurposeOTP)
+	if err != nil {
+		return "", nil, err
+	}
+	now := time.Now()
+	var expired []*datastore.Key
+	for i, row := range rows {
+		if !row.ExpiresAt.After(now) {
+			expired = append(expired, keys[i])
+		}
+	}
+	if len(expired) > 0 {
+		if err := datastore.DeleteMulti(ctx, expired); err != nil {
+			return "", nil, err
+		}
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(otpModulus))
+	if err != nil {
+		return "", nil, err
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+	sum := sha256.Sum256([]byte(code))
+	id, err := model.RandomID()
+	if err != nil {
+		return "", nil, err
+	}
+	row := &EmailVerification{
+		TokenHash:    hex.EncodeToString(sum[:]),
+		PersonId:     personId,
+		Purpose:      PurposeOTP,
+		ExpiresAt:    now.Add(otpTTL),
+		PendingToken: code,
+		TaskName:     taskName,
+	}
+	key := datastore.NewKey(ctx, emailVerificationKind, id, 0, nil)
+	if _, err := datastore.Put(ctx, key, row); err != nil {
+		return "", nil, err
+	}
+	return code, key, nil
+}
+
+// ConsumeOTP checks and deletes the matching code in one transaction.
+func ConsumeOTP(ctx context.Context, personId, code string) (string, error) {
+	code = strings.TrimSpace(code)
+	if len(code) != 6 {
+		return "", ErrInvalidToken
+	}
+	rows, keys, err := PurposeVerifications(ctx, personId, PurposeOTP)
+	if err != nil {
+		return "", err
+	}
+	now := time.Now()
+	sum := sha256.Sum256([]byte(code))
+	want := hex.EncodeToString(sum[:])
+	var liveKey *datastore.Key
+	for i, row := range rows {
+		if !row.ExpiresAt.After(now) || row.TokenHash == "" {
+			continue
+		}
+		if row.Attempts < maxVerificationAttempts && subtle.ConstantTimeCompare([]byte(row.TokenHash), []byte(want)) == 1 {
+			var live EmailVerification
+			key := keys[i]
+			err := datastore.RunInTransaction(ctx, func(tx context.Context) error {
+				if err := datastore.Get(tx, key, &live); err != nil {
+					if errors.Is(err, datastore.ErrNoSuchEntity) {
+						return ErrInvalidToken
+					}
+					return err
+				}
+				if !live.ExpiresAt.After(time.Now()) || live.Attempts >= maxVerificationAttempts ||
+					subtle.ConstantTimeCompare([]byte(live.TokenHash), []byte(want)) != 1 {
+					return ErrInvalidToken
+				}
+				return datastore.Delete(tx, key)
+			}, nil)
+			if err != nil {
+				return "", err
+			}
+			return live.TaskName, nil
+		}
+		liveKey = keys[i]
+	}
+	if liveKey == nil {
+		return "", ErrInvalidToken
+	}
+	if err := datastore.RunInTransaction(ctx, func(tx context.Context) error {
+		var live EmailVerification
+		err := datastore.Get(tx, liveKey, &live)
+		if errors.Is(err, datastore.ErrNoSuchEntity) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if live.TokenHash == "" || !live.ExpiresAt.After(time.Now()) {
+			return nil
+		}
+		live.Attempts++
+		if live.Attempts >= maxVerificationAttempts {
+			return datastore.Delete(tx, liveKey)
+		}
+		_, err = datastore.Put(tx, liveKey, &live)
+		return err
+	}, nil); err != nil {
+		return "", err
+	}
+	if err := RecordVerificationFailure(ctx, personId, PurposeOTP); err != nil {
+		return "", err
+	}
+	return "", ErrInvalidToken
+}
+
+// MintSignupToken issues a short-lived proof after a correct OTP when the person still needs a name.
+func MintSignupToken(ctx context.Context, personId string) (string, error) {
+	if err := EmailVerificationDelete(ctx, personId, PurposeSignup); err != nil {
+		return "", err
+	}
+	token, _, err := putVerification(ctx, personId, PurposeSignup, "", "", false)
+	return token, err
 }
 
 func verificationSubject(personId, purpose string) string {

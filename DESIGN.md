@@ -71,36 +71,34 @@ components:
 
 ## Overview
 
-Govig’s Vite UI is an **Annotated Agent Brief**: one construction-plan sheet for shell, features, GraphQL, and Account. Vellum ground, navy ink, cyan construction lines, and a terracotta callout carry Persuade (CMS home), Read (CMS docs), and Operate (Account / admin / Content) without a second identity. Source of truth for tokens is `src/index.css` (oklch); hex values above are portable aliases. Direction seed: `seed:8c6b427ba57acfe7`.
+Govig’s Vite UI is an **Annotated Agent Brief**: one construction-plan sheet for shell, features, GraphQL, and Account. Vellum ground, navy ink, cyan construction lines, and a terracotta callout carry Operate (Account / admin / Content) without a second identity. Source of truth for tokens is `src/index.css` (oklch); hex values above are portable aliases. Direction seed: `seed:8c6b427ba57acfe7`.
 
-Public Home routes are **CMS pages** (`feature/pages/`), not Home mounts. Seed copy lives in `feature/pages/seed_data.go`; live edits go through `/admin/content`. The shell chrome is shared; Content and Accounts are Operate tools on the same sheet.
+Public CMS pages render in **Expo** (`apps/mobile`, `docs/pages.md`), not in this shell. Seed copy lives in `feature/pages/seed_data.go`; live edits go through `/govig/content`. Content and Accounts are Operate tools on the Vite sheet. Vite `/` redirects to `/govig`.
 
 ## Colors
 
 - **Vellum** (`--background`): sheet ground for every surface.
 - **Navy ink** (`--foreground`): primary text and wordmark.
 - **Plan cyan** (`--primary`, `--plan`): construction rules, active nav signal, section leads, outline CTAs.
-- **Callout terracotta** (`--callout`): primary actions (Get started, Register, submit, CMS hero/cta buttons).
+- **Callout terracotta** (`--callout`): primary actions (Register, submit, Content admin actions).
 - Dark mode inverts to a blueprint night: navy field, brighter cyan rules, same callout role.
 - Never introduce a third accent. Status/error uses destructive red only for failures.
 
 ## Typography
 
-- **Display / headings:** Source Serif 4 (`font-heading`) — page titles and CMS hero headlines.
-- **Body:** Source Sans 3 — reading measure on CMS markdown (`prose`) and Account docs.
+- **Display / headings:** Source Serif 4 (`font-heading`) — page titles and Account headings.
+- **Body:** Source Sans 3 — reading measure on Account docs and admin panes.
 - **Labels / plate codes:** IBM Plex Mono — form field labels, admin chips, code in empty states.
 - No kickers or eyebrows above headings. Hierarchy is size and weight only.
 
 ## Layout
 
 - Shell: header stays put; middle row is viewport-height with sidebar and main scrolling independently on desktop. The footer sits at the end of main content (not under the sidebar); on a short page it sits at the bottom of the main pane.
-- Brand link: “Govig” on public paths; “Admin” on `/admin…` (links to `/admin`).
-- Public rail: mounts with `nav !== false` union published CMS pages with `nav` set. `/account` is `nav: false` (routable, off the rail).
-- Path resolve: infrastructure → `/admin…` → `/account…` → other mounts → CMS reader for `/` and other single-segment paths.
-- **CMS home (`/`):** `SitePageReader` article (`max-w-3xl`). Seeded first viewport is a **hero** (wordmark-scale headline, plan-cyan tagline, callout primary) plus a **list** titled “Project plan” (four plan bullets as text, not dashed zone cards), then markdown and a bordered **cta**. Multiple hero/cta blocks are allowed.
-- **CMS docs** (`/get-started`, `/hosting`, …): same reader; title + plan-cyan lead when no hero; markdown / steps / list / cta blocks. Empty Datastore shows the seed-pages empty state.
-- **Account** (`/account`): same measure (`max-w-3xl`), plan-cyan lead, sectioned STE copy. Overlays: centered dialog card on dimmed sheet.
-- **Admin hub** (`/admin`) and tools: centered panes (`max-w-3xl` hub, wider tables for Accounts / Content). On `/admin…` the public sidebar is empty; Admin section lists allowed tools.
+- Brand link: “Govig” / “Admin” both link to `/govig`.
+- Vite rail: mounts with `nav !== false`. `/govig/account` is `nav: false` (routable, off the rail). CMS nav lives in Expo.
+- Path resolve: infrastructure → `/govig` and its subpaths → other mounts; unmatched paths (including `/`) redirect to `/govig`.
+- **Account** (`/govig/account`): measure `max-w-3xl`, plan-cyan lead, sectioned STE copy. Overlays: centered dialog card on dimmed sheet.
+- **Admin hub** (`/govig`) and tools: centered panes (`max-w-3xl` hub, wider tables for Accounts / Content). On `/govig…` the public sidebar is empty; Admin section lists allowed tools.
 - Mobile: page nav moves into the footer as a multi-column strip (scroll sideways if needed); desktop keeps the resizable sidebar.
 
 ## Elevation & Depth
@@ -131,7 +129,7 @@ Public Home routes are **CMS pages** (`feature/pages/`), not Home mounts. Seed c
 
 - Keep new screens on CSS variables in `src/index.css`.
 - Put primary actions in callout terracotta; structure and wayfinding in plan cyan.
-- Edit public Home composition via CMS seed or `/admin/content`, not by re-registering Home mounts.
+- Edit public Home composition via CMS seed or `/govig/content`, not by re-registering Home mounts.
 - Use Impeccable (`.cursor/skills/impeccable`) for UI design work; STE100 for public CMS and Account prose.
 
 **Don't**

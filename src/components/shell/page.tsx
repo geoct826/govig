@@ -48,7 +48,7 @@ export function ShellPage({
   useEffect(() => {
     if (!signedIn || !page || result.fetching || result.error) return
     if (result.data?.person) return
-    navigate("/account/sign-in")
+    navigate("/govig/account/login")
   }, [signedIn, page, result.fetching, result.error, result.data])
 
   const scopes = scopesResult.data?.session?.scopes
@@ -74,7 +74,7 @@ export function ShellPage({
     anyToolAllowed
 
   useEffect(() => {
-    if (sendToHub) navigate("/admin", { replace: true })
+    if (sendToHub) navigate("/govig", { replace: true })
   }, [sendToHub])
 
   let body

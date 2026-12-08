@@ -117,7 +117,7 @@ export function AccountsPage() {
                     <td className="px-3 py-2 text-right">
                       {person.userId ? (
                         <a
-                          href={`/account/profile#userId=${person.userId}`}
+                          href={`/govig/account/profile#userId=${person.userId}`}
                           className="font-medium text-foreground underline decoration-plan/50 underline-offset-4 hover:decoration-plan"
                           onClick={() => {
                             stashAdminPerson({

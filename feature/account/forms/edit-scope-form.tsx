@@ -20,7 +20,8 @@ import {
 } from "@/lib/scopes"
 import { adminScopeCreate } from "../admin/operations"
 
-const scopeModels = ["person", "session", "scope"] as const
+// Keep in sync with feature.ScopeModels().
+const scopeModels = ["person", "session", "scope", "device", "page", "job"] as const
 const permLabels = ["None", "Read", "Write", "Admin"] as const
 
 export function EditScopeForm({ onClose }: { onClose?: () => void }) {
@@ -44,7 +45,7 @@ export function EditScopeForm({ onClose }: { onClose?: () => void }) {
           {accountCopy.profile.adminMissing}
         </FormMessage>
         <AccountLinks
-          links={[{ href: "/admin/accounts", label: accountCopy.profile.accounts }]}
+          links={[{ href: "/govig/accounts", label: accountCopy.profile.accounts }]}
         />
       </AccountCard>
     )

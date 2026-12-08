@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Govig Product",
+    "slug": "govig-product",
+    "scheme": "govig-product",
+    "plugins": [["expo-router", { "sitemap": false }], "expo-secure-store"],
+    "web": { "bundler": "metro", "output": "static" }
+  }
+}

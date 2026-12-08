@@ -20,12 +20,17 @@ Each log line is one JSON object. On App Engine the line goes through the App En
 
 Client-visible GraphQL failures should use `service.Fail`, which logs that same `event` and returns `extensions.code` equal to it. See `docs/api-errors.md`.
 
-Security events already in the handlers:
+Common events
 
 | event | When |
 | --- | --- |
 | `auth.error` | Not a log event. GraphQL cover code from `FailOpaque` when the client must not see the real cause; the log line still uses the specific `auth.*` below |
 | `auth.invalid` | Bearer missing its identity, or a handler called with no user |
+| `auth.device_mint_limited` | New device registration exceeded the per-IP limit |
+| `auth.otp_limited` | OTP request exceeded the per-email minute or per-device hour limit |
+| `account.device_minted` | The API created a device record |
+| `account.device_mint_override` | An admin set or cleared the device mint-limit override |
+| `auth.device_unknown` | The device ID supplied for an OTP request has no device record |
 | `auth.refresh` | A usable refresh cookie |
 | `auth.refresh_invalid` | Refresh cookie rejected |
 | `auth.refresh_missing` | Refresh or sign-out with no cookie |
@@ -44,12 +49,18 @@ Security events already in the handlers:
 | `auth.resend_skipped` | Resend task for an address that is not an unverified user. The task writes 200 and sends nothing |
 | `auth.email_invalid` | Address failed normalization. Forgot-password still returns `accepted` |
 | `auth.email_taken` | Email change found another person on the requested address, or the address claim is already held. The task writes 200 and sends nothing. Confirm returns `invalid token` and leaves that person |
-| `account.enqueued` | Forgot-password, register, resend, invite, email change, or the old-address notice queued the mail task |
+| `account.enqueued` | An account flow, including OTP request, queued the mail task |
 | `account.expired_cleaned` | Expire-tokens cron/task deleted expired sessions and/or email verification rows |
 | `account.task_skipped` | A mail task stopped before a send and will not retry |
 | `account.person_missing` | Signed-in user has no person row, or a mail task's person row is gone |
 | `account.input_invalid` | Bad client input: empty name, reuse of the current password, email already on the person, scope create missing user id or model, model not in `feature.ScopeModels`, permission outside 0–3, or forget-password with neither email nor user id |
 | `app.error` | A Go error from a handler or task |
+| `app.invalid` | Rejected client input that is not an auth failure. A bad cursor on persons, pages, or jobs. A missing page, block, or job. A page or block that fails validation. A job id retry cannot use |
+| `job.not_retryable` | Retry of a job whose type or status does not allow a manual retry |
+| `analytics.secret` | The Measurement Protocol secret could not be read |
+| `analytics.encode` | The Measurement Protocol body could not be encoded |
+| `analytics.request` | The Measurement Protocol request could not be built |
+| `analytics.send` | The Measurement Protocol request failed, or the collector returned status 300 or higher |
 | `jwt.keys` | JWT keys failed to load at startup; `main` exits after this line |
 
 `event` is a stable name, not a user id or a raw error. New security signals get a new `auth.*` name rather than a new sentence at `event` `app`.

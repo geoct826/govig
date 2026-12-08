@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -29,6 +30,7 @@ const (
 	RefreshToken      contextKey = "RefreshToken"
 	ResponseWriterKey contextKey = "ResponseWriter"
 	SessionIDKey      contextKey = "SessionID"
+	bearerSessionKey  contextKey = "AccessSessionID"
 	PublicBaseURLKey  contextKey = "PublicBaseURL"
 	UserIPKey         contextKey = "UserIP"
 	authKey           contextKey = "Auth"
@@ -37,9 +39,14 @@ const (
 	cloudTraceKey     contextKey = "CloudTrace"
 	requestMetaKey    contextKey = "RequestMeta"
 	gaClientIDKey     contextKey = "GAClientID"
+	deviceIDKey       contextKey = "DeviceID"
+	userAgentKey      contextKey = "UserAgent"
 )
 
-const gaClientIDHeader = "X-GA-Client-Id"
+const (
+	gaClientIDHeader = "X-GA-Client-Id"
+	deviceIDHeader   = "X-Govig-Device-Id"
+)
 
 func (c *ContextDetail) bind(ctx context.Context) context.Context {
 	c.Ctx = ctx
@@ -48,7 +55,7 @@ func (c *ContextDetail) bind(ctx context.Context) context.Context {
 
 func setCORS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-GA-Client-Id")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-GA-Client-Id, X-Govig-Device-Id")
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	switch allow := corsAllowOrigin(origin); allow {
 	case "":
@@ -105,6 +112,18 @@ func enrichRequest(r *http.Request) (context.Context, string) {
 		}
 		ctx = context.WithValue(ctx, gaClientIDKey, id)
 	}
+	if id := strings.TrimSpace(r.Header.Get(deviceIDHeader)); id != "" {
+		if len(id) > 64 {
+			id = id[:64]
+		}
+		ctx = context.WithValue(ctx, deviceIDKey, id)
+	}
+	if ua := strings.TrimSpace(r.Header.Get("User-Agent")); ua != "" {
+		if len(ua) > 256 {
+			ua = ua[:256]
+		}
+		ctx = context.WithValue(ctx, userAgentKey, ua)
+	}
 	return ctx, tranID
 }
 
@@ -113,13 +132,14 @@ func applyBearer(ctx context.Context, c *ContextDetail, header string) context.C
 	if header == "" {
 		return c.bind(context.WithValue(ctx, authKey, "anonymous"))
 	}
-	userID, _, reason := bearerUserID(ctx, header)
+	userID, sessionID, reason := bearerUserID(ctx, header)
 	if reason != "" {
 		ctx = c.bind(context.WithValue(ctx, authKey, "invalid"))
 		Event(c, "WARNING", "auth.invalid", reason)
 		return ctx
 	}
 	ctx = context.WithValue(ctx, UserIdKey, userID)
+	ctx = context.WithValue(ctx, bearerSessionKey, sessionID)
 	ctx = context.WithValue(ctx, authKey, "user")
 	NoteUser(ctx, userID)
 	return c.bind(ctx)
@@ -174,6 +194,21 @@ func applyRefreshCookie(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	c.bind(ctx)
 	Event(c, "INFO", "auth.refresh", "refresh cookie found")
 	return ctx
+}
+
+// ContextWithRefreshJWT puts refresh secret + session id on ctx from a refresh JWT
+// (body arg for Expo clients that cannot rely on the HttpOnly cookie).
+func ContextWithRefreshJWT(ctx context.Context, jwt string) (context.Context, error) {
+	claims, err := VerifyToken(strings.TrimSpace(jwt))
+	if err != nil || claims == nil || claims.RefreshToken == "" || claims.SessionID == "" {
+		if err != nil {
+			return ctx, err
+		}
+		return ctx, errors.New("invalid refresh token")
+	}
+	ctx = context.WithValue(ctx, RefreshToken, claims.RefreshToken)
+	ctx = context.WithValue(ctx, SessionIDKey, claims.SessionID)
+	return ctx, nil
 }
 
 func bearerUserID(ctx context.Context, authHeader string) (userID, sessionID, reason string) {
@@ -262,6 +297,32 @@ func GetSessionID(ctx context.Context) string {
 		return ""
 	}
 	return sessionId
+}
+
+func GetAccessSessionID(ctx context.Context) string {
+	id, _ := ctx.Value(bearerSessionKey).(string)
+	return id
+}
+
+func GetDeviceID(ctx context.Context) string {
+	id, ok := ctx.Value(deviceIDKey).(string)
+	if !ok {
+		return ""
+	}
+	return id
+}
+
+// ContextWithDeviceID attaches a device id for tests and internal callers.
+func ContextWithDeviceID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, deviceIDKey, id)
+}
+
+func GetUserAgent(ctx context.Context) string {
+	ua, ok := ctx.Value(userAgentKey).(string)
+	if !ok {
+		return ""
+	}
+	return ua
 }
 
 func GetUserIP(ctx context.Context) string {

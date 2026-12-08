@@ -41,7 +41,7 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
       >
         <FormMessage tone="error">{accountCopy.linkInvalid}</FormMessage>
         <AccountLinks
-          links={[{ href: "/account/forgot", label: accountCopy.links.forgotPassword }]}
+          links={[{ href: "/govig/account/forgot", label: accountCopy.links.forgotPassword }]}
         />
       </AccountCard>
     )
@@ -70,7 +70,7 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
       onClose={onClose}
       footer={
         <AccountLinks
-          links={[{ href: "/account/forgot", label: accountCopy.links.forgotPassword }]}
+          links={[{ href: "/govig/account/forgot", label: accountCopy.links.forgotPassword }]}
         />
       }
       onSubmit={(event) => {
@@ -78,7 +78,8 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
         void verify({
           input: { token: linkToken, password: value("password") },
         }).then((res) => {
-          openAccessSession(res.data?.emailChangeVerify?.accessToken)
+          const session = res.data?.emailChangeVerify
+          openAccessSession(session?.accessToken, session?.refreshToken)
         })
       }}
     >
@@ -89,7 +90,7 @@ export function ChangeForm({ onClose }: { onClose?: () => void }) {
       {signedIn ? (
         <FormMessage>
           {accountCopy.change.confirmed}{" "}
-          <a href="/account/profile">{accountCopy.profile.link}</a>
+          <a href="/govig/account/profile">{accountCopy.profile.link}</a>
         </FormMessage>
       ) : null}
     </AccountForm>

@@ -5,7 +5,7 @@ export type FeaturePage = {
   label: string
   order: number
   Page: () => ReactNode
-  /** Anonymous viewers are sent to /account/sign-in. */
+  /** Anonymous viewers are sent to /govig/account/login. */
   signedIn?: boolean
   /** Non-link sidebar group label. Pages that share a section stay together. */
   section?: string
@@ -47,7 +47,7 @@ export type AdminPage = {
 }
 
 export const domainAdminPages = import.meta.glob<AdminPage>(
-  "../feature/*/admin-page.tsx",
+  ["../feature/*/admin-page.tsx", "../feature/*/*-admin-page.tsx"],
   { eager: true }
 )
 

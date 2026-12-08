@@ -1,0 +1,6 @@
+/.expo/
+/.tamagui/
+/dist/
+/expo-env.d.ts
+/src/gql/
+/.env*

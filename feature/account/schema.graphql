@@ -1,17 +1,33 @@
 # Account schema slice. See docs/feature.md.
 extend type Query {
   session: SessionDetail
+  sessions: [UserSessionDetail!]!
   person: PersonDetail
   persons(limit: Int, cursor: String): PersonPage!
   emailVerification(token: String!): Boolean!
   emailChangeLink(token: String!): Boolean!
+  signupTokenStatus(token: String!): SignupTokenStatus!
+  deviceMintLimitStatus: DeviceMintLimitStatus!
+}
+
+type SignupTokenStatus {
+  valid: Boolean!
+  reason: String!
+  expiresAt: String!
 }
 
 extend type Mutation {
+  deviceRegister: DeviceDetail!
+  deviceMintLimitOverrideSet(limit: Int!): DeviceMintLimitStatus!
+  deviceMintLimitOverrideClear: DeviceMintLimitStatus!
   sessionLogin(input: SessionInput!): SessionDetail
-  sessionDelete: Boolean!
+  sessionDelete(refreshToken: String): Boolean!
+  sessionRevoke(sessionId: String!): Boolean!
   sessionsDelete(userId: String): Boolean!
-  sessionRefresh: SessionDetail
+  sessionRefresh(refreshToken: String): SessionDetail
+  sessionCodeRequest(input: EmailInput!): AcceptedDetail!
+  sessionCodeVerify(input: SessionCodeVerifyInput!): SessionCodeDetail!
+  personCodeComplete(input: PersonCodeCompleteInput!): SessionDetail
   personRegister(input: PersonRegisterInput!): AcceptedDetail!
   personRegisterRestart(input: RegisterRestartInput!): AcceptedDetail!
   emailVerify(input: EmailVerifyInput!): SessionDetail
@@ -27,10 +43,37 @@ extend type Mutation {
   scopeCreate(input: ScopeInput!): ScopeDetail
 }
 
+type DeviceDetail {
+  id: String!
+}
+
+type DeviceMintLimitStatus {
+  defaultLimit: Int!
+  effectiveLimit: Int!
+  overrideActive: Boolean!
+  overrideTTLSeconds: Int!
+}
+
+type UserSessionDetail {
+  id: String!
+  deviceId: String!
+  userAgent: String!
+  createdAt: String!
+  expiresAt: String!
+  current: Boolean!
+}
+
 type SessionDetail {
   userId: String!
   accessToken: String!
+  refreshToken: String!
   scopes: [ScopeDetail!]!
+}
+
+type SessionCodeDetail {
+  needsName: Boolean!
+  signupToken: String!
+  session: SessionDetail
 }
 
 type AcceptedDetail {
@@ -61,6 +104,17 @@ type ScopeDetail {
 input SessionInput {
   email: String!
   password: String!
+}
+
+input SessionCodeVerifyInput {
+  email: String!
+  code: String!
+}
+
+input PersonCodeCompleteInput {
+  signupToken: String!
+  firstName: String!
+  lastName: String!
 }
 
 input PersonRegisterInput {

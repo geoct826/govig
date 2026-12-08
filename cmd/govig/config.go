@@ -204,11 +204,35 @@ func envVarFlags(vars map[string]string) []string {
 // viteEnv copies the process environment and sets VITE_* keys from config for the Vite app.
 func viteEnv(vars map[string]string) []string {
 	return withEnv(os.Environ(),
-		"VITE_GA_MEASUREMENT_ID", strings.TrimSpace(vars["GA_MEASUREMENT_ID"]),
 		"VITE_GOOGLE_ADS_ID", strings.TrimSpace(vars["GOOGLE_ADS_ID"]),
 		"VITE_GOOGLE_ADS_CONVERSIONS", strings.TrimSpace(vars["GOOGLE_ADS_CONVERSIONS"]),
 		"VITE_GOOGLE_SITE_VERIFICATION", strings.TrimSpace(vars["GOOGLE_SITE_VERIFICATION"]),
 	)
+}
+
+// expoAccount maps EXPO_ACCOUNT to the public Expo value. Empty means on.
+func expoAccount(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "on":
+		return "on", nil
+	case "off":
+		return "off", nil
+	default:
+		return "", fmt.Errorf("EXPO_ACCOUNT must be on or off")
+	}
+}
+
+// expoEnv makes public Expo settings available to the product bundle.
+// EXPO_PUBLIC_ACCOUNT does not change Vite admin sign-in.
+func expoEnv(vars map[string]string) ([]string, error) {
+	account, err := expoAccount(vars["EXPO_ACCOUNT"])
+	if err != nil {
+		return nil, err
+	}
+	return withEnv(os.Environ(),
+		"EXPO_PUBLIC_GA_MEASUREMENT_ID", strings.TrimSpace(vars["GA_MEASUREMENT_ID"]),
+		"EXPO_PUBLIC_ACCOUNT", account,
+	), nil
 }
 
 // withEnv copies base and sets KEY=VALUE pairs, replacing any existing KEY.

@@ -10,11 +10,11 @@ web
 
 Primary: developers evaluating or learning the Govig framework who want to understand its capabilities and how to build with it.
 
-Secondary: admin users who operate Account and Content admin (for example Accounts at `/admin/accounts`, Content at `/admin/content`).
+Secondary: admin users who operate Account and Content admin (for example Accounts at `/govig/accounts`, Content at `/govig/content`).
 
 ## Product Purpose
 
-Govig is a full-stack web framework for Google App Engine. One project holds a Go GraphQL service and a Vite React SPA. Success means a developer can learn the stack from in-app CMS docs, run and extend a clean SPA, and an admin can manage accounts and Home content in the same product shell.
+Govig is a full-stack web framework for Google App Engine. One project holds a Go GraphQL service, a Vite admin SPA, and an Expo product app. Success means a developer can run and extend the stack, an admin can manage accounts and CMS content in Vite, and the Expo app can render published CMS pages.
 
 ## Positioning
 
@@ -23,17 +23,18 @@ Govig is a modern platform for agentic development of full-function SPAs that st
 ## Operating Context
 
 - Local development via the `govig` CLI and App Engine development server.
-- In-app public documentation as CMS pages (no separate docs host); seed with `govig seed-pages`.
-- Account overlays for register, sign-in, verify, invite, reset, profile, and email change (`/account` stays off the public rail).
-- Admin hub and sidebar tools gated by session scopes (Accounts, Content).
+- CMS pages stored in the API and edited at `/govig/content`; Expo renders them (seed with `govig seed-pages`).
+- Account overlays for register, sign-in, verify, invite, reset, profile, and email change (`/govig/account` stays off the Vite rail).
+- Admin hub and sidebar tools gated by session scopes (Accounts, Content). Vite `/` redirects to `/govig`.
+- Expo product app for web, iOS, and Android with typed GraphQL, CMS home/slug pages, and passwordless email OTP (Vite admin keeps email + password).
 - Stage and prod deploys via `govig deploy stage|prod` (`docs/deploy.md`).
 - Agents and humans share the same repo rules (`AGENTS.md`, Cursor skills).
 
 ## Capabilities and Constraints
 
-- Feature domains register pages, overlays, headers, and admin pages from `feature/<name>/mount.tsx` without editing the shell entrypoints; public Home routes are CMS, not Home mounts.
-- API is GraphQL at `/graphql`; sessions use refresh cookies and access tokens as documented in `docs/account-flow.md`.
-- Public CMS Home and Account prose follows the `asd-ste100` skill.
+- Feature domains register Vite pages, overlays, headers, and admin pages from `feature/<name>/mount.tsx` without editing the shell entrypoints; CMS routes render in Expo, not as Vite mounts.
+- API is GraphQL at `/graphql`; sessions use refresh cookies (Vite) and body refresh tokens (Expo) as documented in `docs/account-flow.md`.
+- Account prose and CMS seed copy follow the `asd-ste100` skill.
 - Vite stack: React, Tailwind CSS, and in-repo UI primitives (shadcn-style). Same-origin navigation is client-side (`src/lib/navigate.ts`) without a full document reload. Visual craft for the Vite UI defaults to the `impeccable` skill.
 - Do not invent customers, benchmarks, pricing, or logos that are not in the repo.
 
@@ -45,7 +46,7 @@ Govig is a modern platform for agentic development of full-function SPAs that st
 
 ## Evidence on Hand
 
-- Seeded CMS copy in `feature/pages/seed_data.go` (edit live via `/admin/content`); Account feature docs under `feature/account/`.
+- Seeded CMS copy in `feature/pages/seed_data.go` (edit live via `/govig/content`; render in Expo); Account feature docs under `feature/account/`.
 - Agent as-builts under `docs/` (including `docs/pages.md`, `docs/deploy.md`, `docs/storage.md`).
 - No customer testimonials, press, or brand raster assets on hand. Future work must not fabricate them.
 

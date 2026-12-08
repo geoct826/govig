@@ -6,6 +6,7 @@ import (
 
 	"github.com/geoct826/govig/model"
 	"github.com/geoct826/govig/service"
+	"github.com/geoct826/govig/variables"
 
 	"google.golang.org/appengine/v2/datastore"
 )
@@ -24,15 +25,30 @@ func (r *Resolver) SitePage(ctx context.Context, args struct{ Slug string }) (*s
 	if !page.Published {
 		return nil, nil
 	}
-	blocks, _, err := model.SiteBlocksPage(c.Ctx, page.Id, 200, "", true)
+	out := []*siteBlockDetailResolver{}
+	for cursor := ""; ; {
+		blocks, next, err := model.SiteBlocksPage(c.Ctx, page.Id, variables.PageLimitMax, cursor, true)
+		if err != nil {
+			return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
+		}
+		for _, block := range blocks {
+			out = append(out, newBlockDetail(block))
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	return &sitePageViewResolver{page: newPageDetail(page), blocks: out}, nil
+}
+
+func (r *Resolver) PublishedSitePageSlugs(ctx context.Context) ([]string, error) {
+	c := newContext(ctx, "Published Site Page Slugs")
+	slugs, err := model.PublishedSitePageSlugs(c.Ctx)
 	if err != nil {
 		return nil, service.Fail(&c, "ERROR", service.EventAppError, err.Error())
 	}
-	out := make([]*siteBlockDetailResolver, len(blocks))
-	for i, b := range blocks {
-		out[i] = newBlockDetail(b)
-	}
-	return &sitePageViewResolver{page: newPageDetail(page), blocks: out}, nil
+	return slugs, nil
 }
 
 func (r *Resolver) SitePagesNav(ctx context.Context) ([]*sitePageNavResolver, error) {

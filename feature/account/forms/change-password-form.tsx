@@ -43,7 +43,7 @@ export function ChangePasswordForm({ onClose }: { onClose?: () => void }) {
         onClose={onClose}
       >
         <AccountLinks
-          links={[{ href: "/account/sign-in", label: accountCopy.links.signIn }]}
+          links={[{ href: "/govig/account/login", label: accountCopy.links.signIn }]}
         />
       </AccountCard>
     )
@@ -89,7 +89,8 @@ export function ChangePasswordForm({ onClose }: { onClose?: () => void }) {
           },
         }).then((res) => {
           if (signOut) {
-            openAccessSession(res.data?.passwordChange?.accessToken)
+            const session = res.data?.passwordChange
+            openAccessSession(session?.accessToken, session?.refreshToken)
           }
         })
       }}

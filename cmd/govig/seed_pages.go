@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -19,6 +20,7 @@ const seedPagesLocalPath = "/_local/seed-pages"
 
 type seedPagesResult struct {
 	Inserted int `json:"inserted"`
+	Updated  int `json:"updated"`
 	Skipped  int `json:"skipped"`
 }
 
@@ -45,12 +47,13 @@ func runSeedPages(root string, args []string) error {
 	fs := flag.NewFlagSet("seed-pages", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	projectFlag := fs.String("project", "", "GCP project id (ADC against that project; omit for local govigdev)")
+	overwriteFlag := fs.Bool("overwrite", false, "replace starter pages that already exist, including their blocks")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	project := strings.TrimSpace(*projectFlag)
 	if project == "" {
-		return seedPagesLocal(root)
+		return seedPagesLocal(root, *overwriteFlag)
 	}
 	if host := strings.TrimSpace(os.Getenv("DATASTORE_EMULATOR_HOST")); host != "" {
 		fmt.Fprintln(os.Stderr, "seed-pages: warning: DATASTORE_EMULATOR_HOST is set; writes go to the emulator, not production Datastore")
@@ -63,16 +66,20 @@ func runSeedPages(root string, args []string) error {
 		return fmt.Errorf("seed-pages: datastore client: %w", err)
 	}
 	defer client.Close()
-	result, err := seedPagesCloud(ctx, client)
+	result, err := seedPagesCloud(ctx, client, *overwriteFlag)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("seed-pages: inserted %d, skipped %d\n", result.Inserted, result.Skipped)
+	printSeedResult(result)
 	return nil
 }
 
-func seedPagesLocal(root string) error {
-	status, body, err := postLocalBootstrap(root, seedPagesLocalPath, []byte("{}"))
+func seedPagesLocal(root string, overwrite bool) error {
+	payload, err := json.Marshal(map[string]bool{"overwrite": overwrite})
+	if err != nil {
+		return err
+	}
+	status, body, err := postLocalBootstrap(root, seedPagesLocalPath, payload)
 	if err != nil {
 		return fmt.Errorf("seed-pages: %w", err)
 	}
@@ -83,15 +90,18 @@ func seedPagesLocal(root string) error {
 	if err := json.Unmarshal(body, &result); err != nil {
 		return fmt.Errorf("seed-pages: decode: %w", err)
 	}
-	fmt.Printf("seed-pages: inserted %d, skipped %d\n", result.Inserted, result.Skipped)
+	printSeedResult(&result)
 	return nil
+}
+
+func printSeedResult(result *seedPagesResult) {
+	fmt.Printf("seed-pages: inserted %d, updated %d, skipped %d\n", result.Inserted, result.Updated, result.Skipped)
 }
 
 // seedCloudStore is the Datastore surface cloud seed needs (tests fake it).
 type seedCloudStore interface {
 	slugExists(ctx context.Context, slug string) (bool, error)
-	putPage(ctx context.Context, page cloudSitePage) error
-	putBlock(ctx context.Context, block cloudSiteBlock) error
+	putPageWithBlocks(ctx context.Context, page cloudSitePage, blocks []cloudSiteBlock, overwrite bool) (bool, error)
 }
 
 type datastoreSeedStore struct {
@@ -107,21 +117,46 @@ func (s datastoreSeedStore) slugExists(ctx context.Context, slug string) (bool, 
 	return len(existing) > 0, nil
 }
 
-func (s datastoreSeedStore) putPage(ctx context.Context, page cloudSitePage) error {
-	_, err := s.client.Put(ctx, datastore.NameKey("SitePage", page.ID, nil), &page)
-	return err
+func (s datastoreSeedStore) putPageWithBlocks(ctx context.Context, page cloudSitePage, blocks []cloudSiteBlock, overwrite bool) (bool, error) {
+	key := datastore.NameKey("SitePage", page.ID, nil)
+	keys := make([]*datastore.Key, len(blocks))
+	for i, block := range blocks {
+		keys[i] = datastore.NameKey("SiteBlock", block.ID, nil)
+	}
+	old, err := s.client.GetAll(ctx, datastore.NewQuery("SiteBlock").FilterField("PageId", "=", page.ID).KeysOnly(), nil)
+	if err != nil {
+		return false, err
+	}
+	var inserted bool
+	_, err = s.client.RunInTransaction(ctx, func(tx *datastore.Transaction) error {
+		var existing cloudSitePage
+		err := tx.Get(key, &existing)
+		inserted = errors.Is(err, datastore.ErrNoSuchEntity)
+		if err != nil && !inserted {
+			return err
+		}
+		if !inserted && !overwrite {
+			return nil
+		}
+		if _, err := tx.Put(key, &page); err != nil {
+			return err
+		}
+		if overwrite && len(old) > 0 {
+			if err := tx.DeleteMulti(old); err != nil {
+				return err
+			}
+		}
+		_, err = tx.PutMulti(keys, blocks)
+		return err
+	})
+	return inserted && err == nil, err
 }
 
-func (s datastoreSeedStore) putBlock(ctx context.Context, block cloudSiteBlock) error {
-	_, err := s.client.Put(ctx, datastore.NameKey("SiteBlock", block.ID, nil), &block)
-	return err
+func seedPagesCloud(ctx context.Context, client *datastore.Client, overwrite bool) (*seedPagesResult, error) {
+	return seedPagesInto(ctx, datastoreSeedStore{client: client}, overwrite)
 }
 
-func seedPagesCloud(ctx context.Context, client *datastore.Client) (*seedPagesResult, error) {
-	return seedPagesInto(ctx, datastoreSeedStore{client: client})
-}
-
-func seedPagesInto(ctx context.Context, store seedCloudStore) (*seedPagesResult, error) {
+func seedPagesInto(ctx context.Context, store seedCloudStore, overwrite bool) (*seedPagesResult, error) {
 	// Cloud client cannot call App Engine model Put; validate with Prepare*, then Put.
 	result := &seedPagesResult{}
 	for _, page := range pages.SeedPageFixtures() {
@@ -129,12 +164,11 @@ func seedPagesInto(ctx context.Context, store seedCloudStore) (*seedPagesResult,
 		if err := model.PrepareSitePage(&row); err != nil {
 			return nil, fmt.Errorf("seed-pages: page %q: %w", page.Page.Slug, err)
 		}
-		// Same rule as local SeedPages: skip when this slug already exists.
 		exists, err := store.slugExists(ctx, row.Slug)
 		if err != nil {
 			return nil, err
 		}
-		if exists {
+		if exists && !overwrite {
 			result.Skipped++
 			continue
 		}
@@ -142,10 +176,7 @@ func seedPagesInto(ctx context.Context, store seedCloudStore) (*seedPagesResult,
 			ID: row.Id, Slug: row.Slug, Title: row.Title, Lead: row.Lead,
 			SortOrder: row.SortOrder, Published: row.Published, Nav: row.Nav,
 		}
-		if err := store.putPage(ctx, cloudPage); err != nil {
-			return nil, err
-		}
-		result.Inserted++
+		blocks := make([]cloudSiteBlock, 0, len(page.Blocks))
 		for _, block := range page.Blocks {
 			b := block
 			b.PageId = row.Id
@@ -157,10 +188,19 @@ func seedPagesInto(ctx context.Context, store seedCloudStore) (*seedPagesResult,
 				ID: b.Id, PageId: b.PageId, Kind: b.Kind, SortOrder: b.SortOrder,
 				Published: b.Published, PropsJSON: b.PropsJSON,
 			}
-			if err := store.putBlock(ctx, cloudBlock); err != nil {
-				return nil, err
-			}
-			result.Inserted++
+			blocks = append(blocks, cloudBlock)
+		}
+		inserted, err := store.putPageWithBlocks(ctx, cloudPage, blocks, overwrite)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case inserted:
+			result.Inserted += 1 + len(blocks)
+		case overwrite:
+			result.Updated += 1 + len(blocks)
+		default:
+			result.Skipped++
 		}
 	}
 	return result, nil

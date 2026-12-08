@@ -2,7 +2,7 @@ import { AccountPage } from "./page"
 import { AccountModal, accountFormPaths } from "./forms/account-modal"
 
 export const page = {
-  path: "/account",
+  path: "/govig/account",
   label: "Account",
   order: 60,
   nav: false,

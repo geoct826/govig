@@ -1,3 +1,4 @@
+import "./lib/legacy-routes"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "urql"
@@ -5,10 +6,10 @@ import { Provider } from "urql"
 import "./index.css"
 import App from "./App.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
-import { initAnalytics } from "@/lib/analytics"
+import { initAds } from "@/lib/analytics"
 import { client } from "@/lib/client"
 
-initAnalytics()
+initAds()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

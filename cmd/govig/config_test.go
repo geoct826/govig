@@ -3,9 +3,23 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestDevConfigAllowsFrontendOrigins(t *testing.T) {
+	config, err := loadConfigEnv("../..", "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	origins := strings.Split(config["CORS_ORIGINS"], ",")
+	for _, origin := range []string{"http://localhost:5173", "http://localhost:8081"} {
+		if !slices.Contains(origins, origin) {
+			t.Errorf("dev CORS allowlist is missing %s", origin)
+		}
+	}
+}
 
 func TestLoadDotEnv(t *testing.T) {
 	dir := t.TempDir()
@@ -36,19 +50,16 @@ func TestMergeConfigShellWins(t *testing.T) {
 }
 
 func TestViteEnvSetsViteKeys(t *testing.T) {
-	t.Setenv("VITE_GA_MEASUREMENT_ID", "stale")
 	t.Setenv("VITE_GOOGLE_ADS_ID", "stale-ads")
 	got := viteEnv(map[string]string{
-		"GA_MEASUREMENT_ID":           "G-ABC",
-		"GOOGLE_ADS_ID":               "AW-1",
-		"GOOGLE_ADS_CONVERSIONS":      "sign_up:Lb1",
-		"GOOGLE_SITE_VERIFICATION":    "tok_en",
+		"GOOGLE_ADS_ID":            "AW-1",
+		"GOOGLE_ADS_CONVERSIONS":   "sign_up:Lb1",
+		"GOOGLE_SITE_VERIFICATION": "tok_en",
 	})
 	want := map[string]string{
-		"VITE_GA_MEASUREMENT_ID":           "G-ABC",
-		"VITE_GOOGLE_ADS_ID":               "AW-1",
-		"VITE_GOOGLE_ADS_CONVERSIONS":      "sign_up:Lb1",
-		"VITE_GOOGLE_SITE_VERIFICATION":    "tok_en",
+		"VITE_GOOGLE_ADS_ID":            "AW-1",
+		"VITE_GOOGLE_ADS_CONVERSIONS":   "sign_up:Lb1",
+		"VITE_GOOGLE_SITE_VERIFICATION": "tok_en",
 	}
 	found := map[string]string{}
 	for _, entry := range got {
@@ -204,5 +215,44 @@ func TestWithEnvReplacesKey(t *testing.T) {
 		if seen[k] != v {
 			t.Fatalf("%s=%q want %q (all %v)", k, seen[k], v, seen)
 		}
+	}
+}
+
+func TestExpoEnvSetsMeasurementID(t *testing.T) {
+	t.Setenv("EXPO_PUBLIC_GA_MEASUREMENT_ID", "stale")
+	t.Setenv("EXPO_PUBLIC_ACCOUNT", "stale")
+	for _, env := range []string{"", "G-GOVIG"} {
+		gotEnv, err := expoEnv(map[string]string{"GA_MEASUREMENT_ID": " " + env + " "})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(gotEnv, "\n") + "\n"
+		if strings.Count(got, "EXPO_PUBLIC_GA_MEASUREMENT_ID=") != 1 ||
+			!strings.Contains(got, "EXPO_PUBLIC_GA_MEASUREMENT_ID="+env+"\n") {
+			t.Fatal("Expo did not receive the configured measurement ID")
+		}
+		if !strings.Contains(got, "EXPO_PUBLIC_ACCOUNT=on\n") {
+			t.Fatal("empty EXPO_ACCOUNT did not enable the Expo account flow")
+		}
+	}
+}
+
+func TestExpoEnvAccount(t *testing.T) {
+	for _, raw := range []string{"on", " off ", "OFF"} {
+		gotEnv, err := expoEnv(map[string]string{"EXPO_ACCOUNT": raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(gotEnv, "\n") + "\n"
+		want := "on"
+		if strings.EqualFold(strings.TrimSpace(raw), "off") {
+			want = "off"
+		}
+		if strings.Count(got, "EXPO_PUBLIC_ACCOUNT=") != 1 || !strings.Contains(got, "EXPO_PUBLIC_ACCOUNT="+want+"\n") {
+			t.Fatalf("EXPO_ACCOUNT %q -> %s", raw, got)
+		}
+	}
+	if _, err := expoEnv(map[string]string{"EXPO_ACCOUNT": "yes"}); err == nil {
+		t.Fatal("expected EXPO_ACCOUNT to reject yes")
 	}
 }

@@ -52,8 +52,8 @@ export const pagesQuery = graphql(`
 `)
 
 export const pageBlocksQuery = graphql(`
-  query PageBlocks($pageId: String!, $unpublished: Boolean) {
-    pageBlocks(pageId: $pageId, unpublished: $unpublished) {
+  query PageBlocks($pageId: String!, $cursor: String, $unpublished: Boolean) {
+    pageBlocks(pageId: $pageId, cursor: $cursor, unpublished: $unpublished) {
       items {
         id
         pageId
@@ -73,6 +73,10 @@ export const pageCreateMutation = graphql(`
       id
       slug
       title
+      lead
+      sortOrder
+      published
+      nav
     }
   }
 `)

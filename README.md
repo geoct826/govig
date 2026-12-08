@@ -1,6 +1,6 @@
 # Govig
 
-Govig is a full-stack web framework designed to run with Google App Engine. One project holds a **Go** service and a **Vite** single-page app. The server exposes a **GraphQL** API and stores data in **Cloud Datastore**. The frontend sits next to the Go module: Vite, React, Tailwind CSS, and [shadcn/ui](https://ui.shadcn.com/). A domain's screens live in `feature/<name>/` with its Go code. The shell and client live in `src/`.
+Govig is a full-stack framework designed to run with Google App Engine. The **Go** service exposes a **GraphQL** API and stores data in **Cloud Datastore**. The **Vite** app serves Govig admin. The **Expo** product app in `apps/mobile` renders published framework docs from the CMS. Both frontends use the same GraphQL schema. Vite domain screens live in `feature/<name>/` with their Go code. The Vite shell and client live in `src/`.
 
 Agents building Govig follow [Ponytail](https://github.com/DietrichGebert/ponytail) by default: the smallest change that fully does the job. The ruleset is [`AGENTS.md`](AGENTS.md). Cursor also loads `.cursor/rules/ponytail.mdc` and the `ponytail` skill. Vite UI design defaults to the [`impeccable`](.cursor/skills/impeccable) skill (see [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md), and `/building`).
 
@@ -16,11 +16,11 @@ Agents building Govig follow [Ponytail](https://github.com/DietrichGebert/ponyta
 
 ## GraphQL
 
-The API is served at **`/graphql`** (POST for queries and mutations). The platform schema is `graphql/schema.graphql`. Each domain adds `feature/<name>/schema.graphql`. Go concatenates those files, and the Vite app generates its client from the same set. Resolvers for a domain live under `feature/<name>/`. `health` stays in `graphql/`. Models that map to Datastore entities are under `model/`. How to add a domain is [Feature registration](docs/feature.md).
+The API is served at **`/graphql`** (POST for queries and mutations). The platform schema is `graphql/schema.graphql`. Each domain adds `feature/<name>/schema.graphql`. Go composes those files. Vite and Expo each generate a client from the shared schema and their own operations. Resolvers for a domain live under `feature/<name>/`. `health` stays in `graphql/`. Models that map to Datastore entities are under `model/`. How to add a domain is [Feature registration](docs/feature.md).
 
 ## Account flow
 
-Register, sign-in, invite, password reset, profile, and the sessions behind them are documented in [Account flow](docs/account-flow.md). That readme covers the Go API and the Vite screens.
+Register, sign-in, invite, password reset, profile, and the sessions behind them are documented in [Account flow](docs/account-flow.md). It covers the Go API, Vite password flows, and Expo email OTP. Set `EXPO_ACCOUNT` in `config/<env>.env` to `on` or `off` to show or hide Expo sign-in and protected pages. Vite sign-in does not use that setting. See [Runtime config](docs/config.md).
 
 ## Logging
 
@@ -38,7 +38,11 @@ Install the `govig` command once, from this repo:
 go install ./cmd/govig
 ```
 
-`govig dev` starts the App Engine dev server and the Vite dev server, and stops both when you quit. It regenerates `feature/wire_gen.go` when a domain `schema.graphql` appears or disappears. The Vite dev server watches GraphQL schemas and operation documents and regenerates the TypeScript client. Banner: API `http://localhost:8080`, App `http://localhost:5173` (proxies `/graphql`), Admin `http://localhost:8000`. Config comes from `config/dev.env` and `env/dev/` (a shell `PUBLIC_BASE_URL` still overrides the file). Go 1.25, Node, a Java 25+ JRE, and the Cloud SDK must be on `PATH`.
+`govig dev` starts the App Engine backend, the Vite admin at `http://localhost:5173/govig`, and the [Expo product app](docs/product-app.md) at `http://localhost:8081` when `apps/mobile` is present. It installs missing Expo dependencies from the lockfile and stops all services when you quit. Vite proxies `/graphql` to `http://localhost:8080/graphql`. The App Engine dev console is at `http://localhost:8000`.
+
+The CLI regenerates `feature/wire_gen.go` when a domain `schema.graphql` appears or disappears. Vite's dev script watches the GraphQL schemas and operation documents and regenerates the TypeScript client. Config comes from `config/dev.env` and `env/dev/`. A shell `PUBLIC_BASE_URL` overrides the file. Go 1.25, Node, a Java 25+ JRE, and the Cloud SDK must be on `PATH`.
+
+If Linux runs out of file watches, the launcher restarts once with polling for Go and Vite and Fast Refresh disabled for Expo. See [Expo product app development](docs/product-app.md#develop).
 
 The refresh cookie is always `Secure` (see [Account flow](docs/account-flow.md)). On `http://localhost` that still works: modern browsers treat localhost as a secure context. Do not drop the `Secure` flag to “fix” local sign-in.
 
@@ -50,9 +54,13 @@ govig dev
 
 First admin: `govig bootstrap-admin --email=…` while `govig dev` is running (local file Datastore), or `--project=…` for production. Details: `docs/authorization.md`.
 
-A fresh Datastore has no published Home pages. Seed the seven docs with `govig seed-pages` (same local/cloud pattern as bootstrap). Details: `docs/pages.md`.
+A fresh Datastore has no published CMS pages. Seed the seven docs with `govig seed-pages` (same local/cloud pattern as bootstrap). `govig seed-pages --overwrite` replaces those starter pages. Expo renders them; Vite edits them at `/govig/content`. Details: `docs/pages.md`.
+
+Reinstall the command with `go install ./cmd/govig` after you pull CLI changes. Restart `govig dev` after you change `EXPO_ACCOUNT`. Expo reads that value when it starts.
 
 ## Build and deploy
+
+Build the Expo web product with `govig build product stage` or `govig build product prod`. Set the matching environment’s HTTPS GraphQL endpoint and product site origin, then publish the export with Firebase Hosting. See [Expo web release](docs/deploy.md#expo-web-release).
 
 `govig build` writes the Vite app to `dist/app` using `config/prod.env`. `govig deploy stage` and `govig deploy prod` each build with that env’s config, require `GCP_PROJECT` in the file, and deploy to that App Engine project. Bare `govig deploy` exits with usage. Details: [Deploy](docs/deploy.md). Cron jobs are `docs/cron.md`. Config layout is `docs/config.md`.
 
@@ -75,9 +83,10 @@ govig deploy prod
 | `AGENTS.md` | Default Ponytail ruleset for every agent working in this repo |
 | `govig-stage-bot/` | Agent SDK bot: remote feature → local test → stage deploy |
 | `main.go` | HTTP routes, GraphQL handler, App Engine entrypoint. Mounts features; it does not name them. |
-| `docs/account-flow.md` | Account flow, API and Vite screens |
-| `docs/public-docs.md` | In-app public documentation (CMS Home pages) |
-| `docs/pages.md` | Pages CMS (`SitePage` / `SiteBlock`), seed, Content admin |
+| `docs/account-flow.md` | Account API, Vite password flows, and Expo OTP |
+| `docs/product-app.md` | Expo development, account routes, and builds |
+| `docs/public-docs.md` | Public CMS copy lives in Expo, not Vite |
+| `docs/pages.md` | Pages CMS (`SitePage` / `SiteBlock`), seed, Content admin, Expo render |
 | `docs/feature.md` | How a domain registers a schema slice, resolvers, tasks, and a page |
 | `docs/navigation.md` | Client navigation and overlay return |
 | `docs/config.md` | Env config files and secret layout |
@@ -85,17 +94,19 @@ govig deploy prod
 | `docs/storage.md` | GCS object put/delete helper |
 | `config/` | Committed `dev.env` / `stage.env` / `prod.env` (origin, CORS, paths) |
 | `docs/task-queue.md` | App Engine task queue |
+| `docs/jobs.md` | Job history and manual retry |
 | `docs/cron.md` | Scheduled task paths |
 | `docs/forget-password-task.md` | Forget-password task |
 | `docs/register-task.md` | Register mail task |
 | `docs/resend-task.md` | Resend mail task |
+| `docs/otp-task.md` | OTP mail task |
 | `docs/invite-task.md` | Invite mail task |
 | `docs/email-change-task.md` | Email change and the old-address notice |
 | `docs/logging.md` | Request logs for Cloud Logging / Log Explorer |
 | `docs/testing.md` | In-memory tests vs Datastore (`dstest`) |
-| `feature/` | Domains. A folder can be a page, and it adds a schema slice, resolvers, `task/` handlers, and a `store/` when it joins the API. `wire_gen.go` is generated. Public Home routes are CMS (`feature/pages/`), not Home mounts. |
+| `feature/` | Domains. A folder can be a Vite page, and it adds a schema slice, resolvers, `task/` handlers, and a `store/` when it joins the API. `wire_gen.go` is generated. CMS content is `feature/pages/` (Expo renders; Vite Content admin edits). |
 | `graphql/` | Platform GraphQL schema and the health resolver |
-| `model/` | Shared Datastore kinds: Person, User, Session, Scope, SitePage, SiteBlock, and rate counters |
+| `model/` | Shared Datastore kinds: Person, User, Session, Scope, Device, Job, SitePage, SiteBlock, EmailAddress, and rate counters |
 | `service/` | Middleware, JWT, logging, object storage |
 | `helper/` | Shared helpers |
 | `app.yaml` | App Engine service and routing |
@@ -181,7 +192,7 @@ cp env/dev/private.key env/dev/public.key env/prod/
 go mod download
 ```
 
-### Node and the Vite app
+### Node and the frontends
 
 The single-page app is the Vite project at the repo root (`package.json`, `src/`).
 
@@ -189,8 +200,8 @@ The single-page app is the Vite project at the repo root (`package.json`, `src/`
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.8/install.sh | bash
 export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
-nvm install 25.9
-nvm use 25.9
+nvm install 26
+nvm use 26
 npm install
 ```
 

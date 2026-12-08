@@ -9,6 +9,7 @@ enum SiteBlockKind {
 
 extend type Query {
   sitePage(slug: String!): SitePageView
+  publishedSitePageSlugs: [String!]!
   sitePagesNav: [SitePageNav!]!
   pages(limit: Int, cursor: String): SitePageList!
   pageBlocks(pageId: String!, limit: Int, cursor: String, unpublished: Boolean): SiteBlockPage!

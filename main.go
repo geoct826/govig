@@ -18,16 +18,18 @@ import (
 	"google.golang.org/appengine/v2"
 )
 
-var schema *gographql.Schema
-
 func main() {
 	if err := service.InitJWTKeys(); err != nil {
 		service.Event(nil, "CRITICAL", "jwt.keys", "failed to initialize JWT keys: "+err.Error())
 		log.Fatal(err)
 	}
 
-	schema = gographql.MustParseSchema(feature.Schema(), feature.Root())
+	mountApp(http.DefaultServeMux)
+	appengine.Main()
+}
 
+func mountApp(mux *http.ServeMux) {
+	schema := gographql.MustParseSchema(feature.Schema(), feature.Root())
 	relayHandler := &relay.Handler{Schema: schema}
 	graphqlHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Store ResponseWriter in context so resolvers can set cookies
@@ -36,11 +38,16 @@ func main() {
 		relayHandler.ServeHTTP(w, r.WithContext(ctx))
 	})
 
-	http.Handle("/graphql", service.Middleware(service.GraphQLAuth(feature.ClassifyRoot, graphqlHandler)))
-	feature.MountTasks(http.DefaultServeMux)
-	http.Handle("/", service.Middleware(http.HandlerFunc(spaHandler)))
+	mux.Handle("/graphql", service.Middleware(service.GraphQLAuth(feature.ClassifyRoot, graphqlHandler)))
+	mountTasks(mux)
+	mux.Handle("/", service.Middleware(http.HandlerFunc(spaHandler)))
+}
 
-	appengine.Main()
+func mountTasks(mux *http.ServeMux) {
+	feature.MountTasks(mux)
+	notFound := service.Middleware(http.HandlerFunc(http.NotFound))
+	mux.Handle("/tasks", notFound)
+	mux.Handle("/tasks/", notFound)
 }
 
 func spaHandler(w http.ResponseWriter, r *http.Request) {

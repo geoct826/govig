@@ -1,4 +1,7 @@
+const REFRESH_KEY = "govig_refresh_token"
+
 let accessToken: string | null = null
+let refreshToken: string | null = null
 
 const listeners = new Set<() => void>()
 
@@ -8,14 +11,25 @@ function notifySession() {
   listeners.forEach((listener) => listener())
 }
 
-function dropAccessToken() {
+function persistRefresh(token: string | null) {
+  refreshToken = token
+  try {
+    if (token) sessionStorage.setItem(REFRESH_KEY, token)
+    else sessionStorage.removeItem(REFRESH_KEY)
+  } catch {
+    // sessionStorage throws in some private-mode browsers.
+  }
+}
+
+function dropLocal() {
   accessToken = null
+  persistRefresh(null)
   notifySession()
 }
 
 // Other tabs only. This tab clears locally before postMessage.
 signOutChannel.addEventListener("message", () => {
-  dropAccessToken()
+  dropLocal()
 })
 
 export function subscribeSession(listener: () => void) {
@@ -29,14 +43,38 @@ export function setAccessToken(token: string | null) {
   accessToken = token || null
 }
 
-export function openSession(token: string) {
-  accessToken = token
+export function hydrateRefreshToken() {
+  if (refreshToken) return refreshToken
+  try {
+    refreshToken = sessionStorage.getItem(REFRESH_KEY)
+  } catch {
+    refreshToken = null
+  }
+  return refreshToken
+}
+
+export function getRefreshToken() {
+  return refreshToken
+}
+
+/** Store rotated tokens without notifying (refresh must not retrigger queries). */
+export function replaceTokens(access: string, refresh: string) {
+  accessToken = access
+  persistRefresh(refresh)
+}
+
+export function openSession(access: string, refresh: string) {
+  accessToken = access
+  persistRefresh(refresh)
   notifySession()
 }
 
-export function openAccessSession(token: string | null | undefined) {
-  if (!token) return false
-  openSession(token)
+export function openAccessSession(
+  access: string | null | undefined,
+  refresh: string | null | undefined
+) {
+  if (!access || !refresh) return false
+  openSession(access, refresh)
   return true
 }
 
@@ -55,7 +93,7 @@ export function broadcastSignOut() {
 
 /** Clear this tab and broadcast so other tabs clear too. */
 export function clearSession() {
-  dropAccessToken()
+  dropLocal()
   broadcastSignOut()
 }
 

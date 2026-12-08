@@ -7,12 +7,6 @@ declare global {
   }
 }
 
-let clientId = ""
-
-export function getGAClientId(): string {
-  return clientId
-}
-
 /** Signed-in product pages and admin pages skip GA; overlays and other URLs are public. */
 export function isPublicPath(pathname: string): boolean {
   for (const mount of Object.values(domainMounts)) {
@@ -47,24 +41,19 @@ export function parseAdsConversions(raw: string): Record<string, string> {
   return out
 }
 
-function measurementId(): string {
-  return String(import.meta.env.VITE_GA_MEASUREMENT_ID ?? "").trim()
-}
-
 function adsId(): string {
   return String(import.meta.env.VITE_GOOGLE_ADS_ID ?? "").trim()
 }
 
 function adsConversions(): Record<string, string> {
   return parseAdsConversions(
-    String(import.meta.env.VITE_GOOGLE_ADS_CONVERSIONS ?? ""),
+    String(import.meta.env.VITE_GOOGLE_ADS_CONVERSIONS ?? "")
   )
 }
 
-export function initAnalytics(): void {
-  const ga = measurementId()
+export function initAds(): void {
   const ads = adsId()
-  if ((!ga && !ads) || !isPublicPath(window.location.pathname)) {
+  if (!ads || !isPublicPath(window.location.pathname)) {
     return
   }
 
@@ -73,35 +62,21 @@ export function initAnalytics(): void {
     window.dataLayer.push(args)
   }
   window.gtag("js", new Date())
-  if (ga) {
-    window.gtag("config", ga, { send_page_view: true })
-    window.gtag("get", ga, "client_id", (value: string) => {
-      if (typeof value === "string" && value) {
-        clientId = value
-      }
-    })
-  }
-  if (ads) {
-    window.gtag("config", ads)
-  }
+  window.gtag("config", ads)
 
   const script = document.createElement("script")
   script.async = true
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga || ads)}`
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ads)}`
   document.head.appendChild(script)
 }
 
-/** GA4 event when measurement id is set; Ads conversion when name is in the map. */
+/** Send a configured Google Ads conversion. */
 export function trackEvent(
   name: string,
-  params?: Record<string, unknown>,
+  params?: Record<string, unknown>
 ): void {
   if (!name || typeof window.gtag !== "function") {
     return
-  }
-  const ga = measurementId()
-  if (ga) {
-    window.gtag("event", name, params)
   }
   const ads = adsId()
   const label = adsConversions()[name]

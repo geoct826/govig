@@ -26,13 +26,14 @@ export const sessionLogin = graphql(`
   mutation SessionLogin($input: SessionInput!) {
     sessionLogin(input: $input) {
       accessToken
+      refreshToken
     }
   }
 `)
 
 export const sessionDelete = graphql(`
-  mutation SessionDelete {
-    sessionDelete
+  mutation SessionDelete($refreshToken: String) {
+    sessionDelete(refreshToken: $refreshToken)
   }
 `)
 
@@ -57,6 +58,7 @@ export const emailVerify = graphql(`
   mutation EmailVerify($input: EmailVerifyInput!) {
     emailVerify(input: $input) {
       accessToken
+      refreshToken
     }
   }
 `)
@@ -89,6 +91,7 @@ export const emailChangeVerify = graphql(`
   mutation EmailChangeVerify($input: EmailChangeVerifyInput!) {
     emailChangeVerify(input: $input) {
       accessToken
+      refreshToken
     }
   }
 `)
@@ -105,6 +108,7 @@ export const passwordChange = graphql(`
   mutation PasswordChange($input: PasswordChangeInput!) {
     passwordChange(input: $input) {
       accessToken
+      refreshToken
     }
   }
 `)
@@ -113,6 +117,7 @@ export const passwordReset = graphql(`
   mutation PasswordReset($input: PasswordResetInput!) {
     passwordReset(input: $input) {
       accessToken
+      refreshToken
     }
   }
 `)
@@ -121,6 +126,7 @@ export const inviteAccept = graphql(`
   mutation InviteAccept($input: InviteAcceptInput!) {
     inviteAccept(input: $input) {
       accessToken
+      refreshToken
     }
   }
 `)

@@ -12,4 +12,4 @@ Person + user + validated only. Unverified accounts use resend, not this path. B
 
 ## When used
 
-`passwordReset` replaces the password, deletes every refresh session, opens one new session, then deletes `email`-queue tasks named on reset rows and those rows. Unverified accounts cannot finish through this link.
+`passwordReset` replaces the password, deletes every refresh session, opens one new session, and clears the reset rows and their named `email` queue tasks. Unverified accounts cannot finish through this link.

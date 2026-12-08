@@ -12,22 +12,22 @@ var (
 	MailConfirm = AccountMail{
 		Subject: "Confirm your email",
 		Intro:   "Use this link to confirm your email and enter the password you set. It expires in 24 hours.",
-		Path:    "/account/verify",
+		Path:    "/govig/account/verify",
 	}
 	MailInvite = AccountMail{
 		Subject: "You're invited",
 		Intro:   "Use this link to create your account. It expires in 7 days.",
-		Path:    "/account/invite",
+		Path:    "/govig/account/invite",
 	}
 	MailInvitePending = AccountMail{
 		Subject: "You're invited",
 		Intro:   "This address already has an invite. Use this link to finish creating your account. It expires in 7 days.",
-		Path:    "/account/invite",
+		Path:    "/govig/account/invite",
 	}
 	MailReset = AccountMail{
 		Subject: "Reset your password",
 		Intro:   "Use this link to choose a new password. It expires in 30 minutes.",
-		Path:    "/account/reset",
+		Path:    "/govig/account/reset",
 	}
 	MailAccountExists = AccountMail{
 		Subject: "You already have an account",
@@ -44,9 +44,20 @@ var (
 	MailEmailChange = AccountMail{
 		Subject: "Confirm your new email",
 		Intro:   "Use this link to confirm this email for your account. Enter your current password. It expires in 24 hours.",
-		Path:    "/account/change",
+		Path:    "/govig/account/change",
+	}
+	MailOTP = AccountMail{
+		Subject: "Your sign-in code",
+		Intro:   "Enter this one-time code in the app. It expires in 15 minutes.",
 	}
 )
+
+func MailOTPWithCode(code string) AccountMail {
+	return AccountMail{
+		Subject: MailOTP.Subject,
+		Intro:   MailOTP.Intro + " Code: " + code + ".",
+	}
+}
 
 func MailEmailChanged(next string) AccountMail {
 	return AccountMail{

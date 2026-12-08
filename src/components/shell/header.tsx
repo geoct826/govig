@@ -23,7 +23,7 @@ export function ShellHeader({ adminArea = false }: { adminArea?: boolean }) {
   return (
     <header className="relative flex h-14 shrink-0 items-center border-b border-plan/35 px-4">
       <a
-        href={adminArea ? "/admin" : "/"}
+        href="/govig"
         className="font-heading text-lg font-semibold tracking-tight text-foreground"
       >
         {adminArea ? "Admin" : "Govig"}

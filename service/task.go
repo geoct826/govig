@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/geoct826/govig/model"
 	"google.golang.org/appengine/v2/taskqueue"
 )
 
@@ -39,6 +40,25 @@ func Enqueue(ctx context.Context, queue, taskPath, name string, params url.Value
 	if !underTasks(taskPath) {
 		return fmt.Errorf("task path %q is not under /tasks/", taskPath)
 	}
+	if spec, ok := jobType(taskPath); ok && spec.Queue == queue {
+		if name == "" {
+			var err error
+			name, err = model.RandomID()
+			if err != nil {
+				return err
+			}
+		}
+		job := newJob(queue, taskPath, name)
+		job.Label = jobLabel(params.Get(spec.LabelParam))
+		jobTrackingError(ctx, model.JobCreate(GetGAEContext(ctx), job))
+		err := enqueueTask(ctx, queue, taskPath, name, params)
+		acknowledgeJobEnqueue(ctx, job, err)
+		return err
+	}
+	return enqueueTask(ctx, queue, taskPath, name, params)
+}
+
+func enqueueTask(ctx context.Context, queue, taskPath, name string, params url.Values) error {
 	task := taskqueue.NewPOSTTask(taskPath, params)
 	task.Name = name
 	if secret := taskQueueSecret(); secret != "" {
@@ -87,6 +107,7 @@ func DeleteTask(ctx context.Context, queue, name string) error {
 	}
 	err := taskqueue.Delete(GetGAEContext(ctx), &taskqueue.Task{Name: name}, queue)
 	if err == nil || taskGone(err) {
+		jobTrackingError(ctx, model.JobQueueResult(GetGAEContext(ctx), jobID(queue, name), model.JobSkipped, "cancelled"))
 		return nil
 	}
 	return err

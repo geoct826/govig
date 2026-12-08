@@ -32,7 +32,7 @@ func main() {
 	case "dev":
 		err = runDev(root)
 	case "build":
-		err = runBuild(root, "prod")
+		err = runBuildCommand(root, os.Args[2:])
 	case "deploy":
 		err = runDeploy(root, os.Args[2:])
 	case "bootstrap-admin":
@@ -57,11 +57,12 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `usage: govig <command>
 
 commands:
-  dev               wire features, watch feature schemas, then start the App Engine dev server and the Vite dev server
+  dev               wire features, then start the backend, Vite admin, and Expo product app when present
   build             wire features, then build the Vite app into dist/app (config/prod.env)
+  build product <stage|prod>  export Expo web into dist/product/<env>; see docs/deploy.md
   deploy <stage|prod>  build for that env, then deploy to its GCP App Engine project (does not bootstrap an admin); see docs/deploy.md
   bootstrap-admin   create or elevate an admin (--email required; password generated; --password-reset optional). Local: POST into running govigdev. Cloud: --project with ADC.
-  seed-pages        insert the seven Home docs when slugs are missing. Local: POST into running govigdev. Cloud: --project with ADC.
+  seed-pages        insert the seven Home docs when slugs are missing (--overwrite replaces those pages and their blocks). Local: POST into running govigdev. Cloud: --project with ADC.
 `)
 }
 
@@ -196,6 +197,8 @@ func runDeploy(root string, args []string) error {
 		return err
 	}
 	vars := mergeConfig(file, false)
+	delete(vars, expoAPIKey)
+	delete(vars, expoSiteKey)
 	project, err := deployGCPProject(vars, configEnvPath(root, env))
 	if err != nil {
 		return err
@@ -214,6 +217,9 @@ func runDeploy(root string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := deployIndexes(root, project); err != nil {
+		return err
+	}
 	fmt.Printf("deploying to App Engine project %s (config/%s.env + env/%s)\n", project, env, env)
 	return runGcloud(root, "app", "deploy", appYAML, "queue.yaml", "cron.yaml",
 		"--quiet",
@@ -230,6 +236,10 @@ func runGcloud(root string, args ...string) error {
 	cmd.Stdin = os.Stdin
 	return cmd.Run()
 }
+
+const devWatchIgnore = `^(?:.*/)?(?:node_modules|apps/mobile)(?:/|$)`
+
+var errDevWatchLimit = errors.New("dev file watch limit reached")
 
 func runDev(root string) error {
 	schemas, err := featureSchemaNames(root)
@@ -255,26 +265,111 @@ func runDev(root string) error {
 		return err
 	}
 	vars := mergeConfig(file, true)
+	mobileDir := filepath.Join(root, "apps", "mobile")
+	if isFile(filepath.Join(mobileDir, "package.json")) {
+		if err := ensureExpoDependencies(ctx, mobileDir); err != nil {
+			return err
+		}
+	} else {
+		mobileDir = ""
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	err = runDevStack(ctx, root, server, mobileDir, vars, false)
+	if errors.Is(err, errDevWatchLimit) && ctx.Err() == nil {
+		fmt.Println("File watch limit reached. Restarting with polling for Go and Vite and Expo Fast Refresh disabled.")
+		return runDevStack(ctx, root, server, mobileDir, vars, true)
+	}
+	return err
+}
+
+func runDevStack(ctx context.Context, root, server, mobileDir string, vars map[string]string, lowWatch bool) error {
 	// App Engine local file Datastore. Bootstrap posts to this process
 	// (/_local/bootstrap-admin); Cloud emulator attach fails on Python 3.14.
-	args := append([]string{"app.yaml"}, envVarFlags(vars)...)
-	api, err := start("api", root, devPythonEnv(root), append([]string{"python3", server}, args...)...)
+	apiArgs := []string{"python3", server, "app.yaml", "--watcher_ignore_re=" + devWatchIgnore}
+	viteScript := "dev"
+	expoVars, err := expoEnv(vars)
 	if err != nil {
 		return err
 	}
-	web, err := start("app", root, viteEnv(vars), "npm", "run", "dev")
-	if err != nil {
-		stopTree(api, syscall.SIGKILL)
-		_ = api.Wait()
-		return err
+	mobileEnv := withExpoHeap(expoVars)
+	var watchLimit chan struct{}
+	if lowWatch {
+		apiArgs = append(apiArgs, "--use_mtime_file_watcher")
+		viteScript = "dev:poll"
+		mobileEnv = withEnv(mobileEnv, "CI", "1")
+	} else {
+		watchLimit = make(chan struct{}, 1)
+	}
+	type devProcess struct {
+		name, dir string
+		env, args []string
+	}
+	processes := []devProcess{
+		{"api", root, devPythonEnv(root), append(apiArgs, envVarFlags(vars)...)},
+		{"app", root, viteEnv(vars), []string{"npm", "run", viteScript}},
+	}
+	if mobileDir != "" {
+		processes = append(processes, devProcess{"expo", mobileDir, mobileEnv, []string{"npm", "start", "--", "--web", "--port", "8081"}})
+	}
+	var commands []*exec.Cmd
+	for _, process := range processes {
+		cmd, err := start(process.name, process.dir, process.env, watchLimit, process.args...)
+		if err != nil {
+			for _, running := range commands {
+				stopTree(running, syscall.SIGKILL)
+				_ = running.Wait()
+			}
+			return err
+		}
+		commands = append(commands, cmd)
 	}
 
-	fmt.Println("API   http://localhost:8080")
-	fmt.Println("App   http://localhost:5173")
-	fmt.Println("Admin http://localhost:8000")
+	fmt.Println("API              http://localhost:8080/graphql")
+	fmt.Println("Govig admin      http://localhost:5173/govig")
+	if mobileDir != "" {
+		fmt.Println("Expo product app http://localhost:8081")
+	}
+	fmt.Println("App Engine admin http://localhost:8000")
 	fmt.Println("Bootstrap: govig bootstrap-admin --email=you@example.com")
 
-	return supervise(api, web)
+	return supervise(ctx, watchLimit, commands...)
+}
+
+// shortcut: 3072 MB heap, raise when the dev VM has more than ~4 GB free for Expo.
+func withExpoHeap(env []string) []string {
+	const size = "--max-old-space-size=3072"
+	current := ""
+	for _, entry := range env {
+		if value, ok := strings.CutPrefix(entry, "NODE_OPTIONS="); ok {
+			current = value
+		}
+	}
+	if strings.Contains(current, "--max-old-space-size") {
+		return env
+	}
+	value := size
+	if strings.TrimSpace(current) != "" {
+		value = strings.TrimSpace(current) + " " + size
+	}
+	return withEnv(env, "NODE_OPTIONS", value)
+}
+
+func ensureExpoDependencies(ctx context.Context, dir string) error {
+	bin := filepath.Join(dir, "node_modules", ".bin")
+	if isFile(filepath.Join(bin, "expo")) && isFile(filepath.Join(bin, "graphql-codegen")) {
+		return nil
+	}
+	fmt.Println("Installing Expo dependencies in apps/mobile")
+	install, err := start("expo install", dir, nil, nil, "npm", "ci", "--no-audit", "--no-fund")
+	if err != nil {
+		return err
+	}
+	if err := supervise(ctx, nil, install); err != nil {
+		return fmt.Errorf("install Expo dependencies: %w", err)
+	}
+	return nil
 }
 
 func ensureDevSecrets(root string) error {
@@ -291,7 +386,10 @@ func ensureDevSecrets(root string) error {
 	if err := migrateSecretFile(filepath.Join(root, "secrets", "task_queue_secret"), filepath.Join(dir, "task_queue_secret")); err != nil {
 		return err
 	}
-	if err := migrateSecretFile(filepath.Join(root, "secrets", "smtp2go_api_key"), filepath.Join(dir, "smtp2go_api_key")); err != nil {
+	if err := migrateSecretFile(filepath.Join(root, "secrets", "bird_api_key"), filepath.Join(dir, "bird_api_key")); err != nil {
+		return err
+	}
+	if err := migrateSecretFile(filepath.Join(dir, "smtp2go_api_key"), filepath.Join(dir, "bird_api_key")); err != nil {
 		return err
 	}
 	if err := ensureSecretFile(filepath.Join(dir, "task_queue_secret"), "govig-dev-task-secret\n"); err != nil {
@@ -373,7 +471,7 @@ func devPythonEnv(root string) []string {
 	return append(out, key+merged)
 }
 
-func start(name, dir string, env []string, args ...string) (*exec.Cmd, error) {
+func start(name, dir string, env []string, watchLimit chan<- struct{}, args ...string) (*exec.Cmd, error) {
 	cmd := exec.Command(args[0], args[1:]...)
 	if dir != "" {
 		cmd.Dir = dir
@@ -391,23 +489,27 @@ func start(name, dir string, env []string, args ...string) (*exec.Cmd, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start %s: %w", name, err)
 	}
-	go prefix(name, stdout)
-	go prefix(name, stderr)
+	go prefix(name, stdout, watchLimit)
+	go prefix(name, stderr, watchLimit)
 	return cmd, nil
 }
 
-func prefix(name string, r io.Reader) {
+func prefix(name string, r io.Reader, watchLimit chan<- struct{}) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
-		fmt.Printf("[%s] %s\n", name, scanner.Text())
+		line := scanner.Text()
+		fmt.Printf("[%s] %s\n", name, line)
+		if strings.Contains(line, "ENOSPC") && strings.Contains(line, "watch") {
+			select {
+			case watchLimit <- struct{}{}:
+			default:
+			}
+		}
 	}
 }
 
-func supervise(cmds ...*exec.Cmd) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+func supervise(ctx context.Context, watchLimit <-chan struct{}, cmds ...*exec.Cmd) error {
 	done := make(chan error, len(cmds))
 	for _, cmd := range cmds {
 		cmd := cmd
@@ -419,6 +521,8 @@ func supervise(cmds ...*exec.Cmd) error {
 	select {
 	case <-ctx.Done():
 		fmt.Fprintln(os.Stderr, "\nstopping")
+	case <-watchLimit:
+		first = errDevWatchLimit
 	case err := <-done:
 		exited++
 		first = err
@@ -444,10 +548,15 @@ func supervise(cmds ...*exec.Cmd) error {
 			}
 		}
 	}
-	if first != nil && ctx.Err() == nil {
+	if ctx.Err() != nil {
+		return nil
+	}
+	select {
+	case <-watchLimit:
+		return errDevWatchLimit
+	default:
 		return first
 	}
-	return nil
 }
 
 func stopTree(cmd *exec.Cmd, sig syscall.Signal) {

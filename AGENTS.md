@@ -33,19 +33,21 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 
 ## As-built writeups
 
-Behavior an agent would otherwise rediscover lives in `docs/`. Read the one that covers the task before changing that behavior.
+Behavior an agent would otherwise rediscover lives in `docs/`. Read the relevant guide and verify it against the current code before changing behavior. For shared schema changes, follow the root auth and codegen steps in the feature and authorization guides.
 
 **Patterns (how to build):** feature registration, authorization, task queue, cron, testing, API errors, runtime config, client navigation.
 
-**As-built (what exists, keep high level):** account flow, public docs (CMS), pages CMS, deploy, object storage, per-mail tasks, analytics, cache, logging.
+**As-built (what exists, keep high level):** account flow, public docs (CMS in Expo), pages CMS, deploy, object storage, per-mail tasks, job history, Expo product app, analytics, cache, logging.
 
-- Public docs (CMS Home pages in-app): `docs/public-docs.md`
+- Public docs (CMS rendered by Expo): `docs/public-docs.md`
 - Account flow: `docs/account-flow.md`
 - Authorization habits: `docs/authorization.md`
 - API errors: `docs/api-errors.md`
 - Feature registration: `docs/feature.md`
 - Client navigation: `docs/navigation.md`
+- Expo product app: `docs/product-app.md`
 - Task queue: `docs/task-queue.md`
+- Job history and retry: `docs/jobs.md`
 - Cron: `docs/cron.md`
 - Runtime config: `docs/config.md`
 - Deploy: `docs/deploy.md`
@@ -55,6 +57,7 @@ Behavior an agent would otherwise rediscover lives in `docs/`. Read the one that
 - Forget password task: `docs/forget-password-task.md`
 - Register task: `docs/register-task.md`
 - Resend task: `docs/resend-task.md`
+- OTP task: `docs/otp-task.md`
 - Invite task: `docs/invite-task.md`
 - Email change task: `docs/email-change-task.md`
 - Logging: `docs/logging.md`

@@ -1,25 +1,23 @@
-# Public documentation (in-app)
+# Public / marketing copy
 
-Public framework docs live as **CMS pages in the shell**, not on a separate docs host and not under a `/docs` prefix. Agent as-builts stay in `docs/`.
+There is no public docs host in Vite. Customer-facing CMS pages render in the **Expo product app** (`docs/pages.md`). Agent as-builts stay in `docs/`.
 
-## Ownership
+Edit live content in Vite at `/govig/content`. The seed in `feature/pages/seed_data.go` supplies defaults for new installations. A later `govig seed-pages` keeps existing slugs. `govig seed-pages --overwrite` replaces those starter pages. See [Pages CMS](pages.md#seed).
 
-- **Pages CMS** (`feature/pages/`) owns published Home routes (`/`, `/get-started`, …). Seed with `govig seed-pages` (`docs/pages.md`).
-- **Account** (`feature/account/`) keeps `/account` as **feature documentation** (`nav: false`). Agent as-builts stay in `docs/account-flow.md` and related task writeups.
-- **Home** (`feature/home/`) keeps an empty `pages` export so the domain glob stays stable; it registers no routes.
+## What is live
 
-## Sidebar
-
-Published CMS pages with `nav` set join mounts that keep `nav !== false`. Account stays out of the rail. Copy is feature description, not a how-to encyclopedia. Get started is the main procedural on-ramp.
+- **Expo** account screens are under `/account/…` when `EXPO_ACCOUNT=on` (`docs/account-flow.md`). `EXPO_ACCOUNT=off` hides them. Marketing and docs home is `sitePage(slug: "home")` via `apps/mobile/src/ui/cms-blocks.tsx`. Other seeded slugs open at `/[slug]`.
+- **Vite** Account overview stays at `/govig/account` (`nav: false`) with operator dialogs. That is admin chrome, not a public docs site.
+- **Home** (`feature/home/`) registers no Vite routes.
 
 ## Writing
 
-Public Home and Account prose follows `.cursor/skills/asd-ste100` (STE-flavored for explanatory pages, Strict for procedures).
+When Account copy on Vite or CMS copy on Expo is explanatory, follow `.cursor/skills/asd-ste100`. Procedures use Strict. Explanatory pages use STE-flavored. Do not add a public CMS renderer in the Vite shell.
 
-## UI design skill
+## UI design
 
-Vite UI design defaults to the `impeccable` skill (`.cursor/skills/impeccable`). See `PRODUCT.md` and `DESIGN.md`.
+Vite UI design uses the `impeccable` skill. Expo UI uses Tamagui. See `PRODUCT.md` and `DESIGN.md`.
 
 ## Client navigation
 
-In-app same-origin links use client navigation (`docs/navigation.md`).
+Vite same-origin links use client navigation (`docs/navigation.md`). Expo uses Expo Router. Vite `/` redirects to `/govig`.

@@ -6,11 +6,13 @@
   "scripts": {
     "codegen": "graphql-codegen --config codegen.ts",
     "dev": "graphql-codegen --config codegen.ts && { graphql-codegen --config codegen.ts --watch & watch=$!; trap 'kill $watch 2>/dev/null' EXIT; vite; }",
+    "dev:poll": "npm run codegen && CHOKIDAR_USEPOLLING=true vite",
     "build": "graphql-codegen --config codegen.ts && tsc -b && vite build",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "graphql-codegen --config codegen.ts && tsc --noEmit",
     "test": "vitest run",
+    "test:smoke": "go test -tags browser_smoke -run '^TestBrowserSmoke$' -count=1 -v .",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -37,6 +39,7 @@
     "@graphql-codegen/cli": "^7.4.6",
     "@graphql-codegen/client-preset": "^6.2.3",
     "@parcel/watcher": "^2.6.0",
+    "@playwright/test": "1.65.2",
     "@types/dompurify": "^3.0.5",
     "@types/node": "^24",
     "@types/react": "^19",

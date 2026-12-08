@@ -49,8 +49,8 @@ export function RegisterForm({ onClose }: { onClose?: () => void }) {
       footer={
         <AccountLinks
           links={[
-            { href: "/account/sign-in", label: accountCopy.links.signIn },
-            { href: "/account/resend", label: accountCopy.links.resendConfirmation },
+            { href: "/govig/account/login", label: accountCopy.links.signIn },
+            { href: "/govig/account/resend", label: accountCopy.links.resendConfirmation },
           ]}
         />
       }

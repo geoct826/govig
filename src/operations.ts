@@ -1,9 +1,10 @@
 import { graphql } from "@/gql"
 
 export const sessionRefresh = graphql(`
-  mutation SessionRefresh {
-    sessionRefresh {
+  mutation SessionRefresh($refreshToken: String) {
+    sessionRefresh(refreshToken: $refreshToken) {
       accessToken
+      refreshToken
     }
   }
 `)

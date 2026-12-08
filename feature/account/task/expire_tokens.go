@@ -1,8 +1,10 @@
 package task
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/geoct826/govig/feature/account/store"
@@ -11,6 +13,16 @@ import (
 )
 
 const ExpireTokensPath = "/tasks/expire-tokens"
+
+var ExpireTokensJob = service.JobType{
+	Queue:      service.QueueDefault,
+	RetryLimit: service.DefaultJobRetryLimit,
+	AllowCron:  true,
+	Retry: func(context.Context, *model.Job) (url.Values, error) {
+		// The worker scans the current expiry window and can repeat partial cleanup.
+		return nil, nil
+	},
+}
 
 // ExpireTokens deletes expired refresh sessions and email-verification rows
 // (register, invite, reset, change). Cron hits this path; a push delivery also works.

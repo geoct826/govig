@@ -56,7 +56,7 @@ func TestCORSPreflightAndRequest(t *testing.T) {
 		t.Fatalf("preflight status %d", preRec.Code)
 	}
 	if preRec.Header().Get("Access-Control-Allow-Origin") != "*" ||
-		preRec.Header().Get("Access-Control-Allow-Headers") != "Content-Type, Authorization, X-GA-Client-Id" ||
+		preRec.Header().Get("Access-Control-Allow-Headers") != "Content-Type, Authorization, X-GA-Client-Id, X-Govig-Device-Id" ||
 		preRec.Header().Get("Access-Control-Max-Age") != "3600" {
 		t.Fatalf("preflight headers: %v", preRec.Header())
 	}

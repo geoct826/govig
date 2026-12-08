@@ -9,6 +9,7 @@ import (
 	"github.com/geoct826/govig/internal/dstest"
 	"github.com/geoct826/govig/model"
 	"github.com/geoct826/govig/service"
+	"github.com/geoct826/govig/variables"
 )
 
 func resolverCtx(t *testing.T, userId string) context.Context {
@@ -96,6 +97,30 @@ func TestSitePagePublishedReturnsBlocks(t *testing.T) {
 	}
 	if len(view.Blocks()) != 1 || view.Blocks()[0].PropsJson() != `{"body":"Hello"}` {
 		t.Fatalf("blocks: %+v", view.Blocks())
+	}
+}
+
+func TestSitePageReturnsPublishedBlocksBeyondFirstBatch(t *testing.T) {
+	ctx := dstest.Context(t)
+	page := &model.SitePage{Slug: "long-page", Title: "Long page", Published: true}
+	if err := model.SitePageSave(ctx, page); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i <= variables.PageLimitMax+1; i++ {
+		if err := model.SiteBlockSave(ctx, &model.SiteBlock{
+			PageId: page.Id, Kind: model.BlockMarkdown, SortOrder: int32(i),
+			Published: i != variables.PageLimitMax, PropsJSON: `{"body":"Content"}`,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view, err := (&Resolver{}).SitePage(ctx, struct{ Slug string }{Slug: page.Slug})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := view.Blocks()
+	if len(blocks) != variables.PageLimitMax+1 || int(blocks[len(blocks)-1].SortOrder()) != variables.PageLimitMax+1 {
+		t.Fatalf("got %d blocks, expected %d with the final published block", len(blocks), variables.PageLimitMax+1)
 	}
 }
 

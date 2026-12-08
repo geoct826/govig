@@ -42,7 +42,7 @@ const sections = [
   },
   {
     title: "Accounts admin",
-    body: "People with person Read or higher open Accounts from the sidebar Admin section at /admin/accounts. Read lists accounts in a table. Write invites. Person Admin opens Edit on a row to reuse the profile dialog for that person (name, email, password reset). Scope Admin opens Edit scopes from that dialog.",
+    body: "People with person Read or higher open Accounts from the sidebar Admin section at /govig/accounts. Read lists accounts in a table. Write invites. Person Admin opens Edit on a row to reuse the profile dialog for that person (name, email, password reset). Scope Admin opens Edit scopes from that dialog.",
   },
 ]
 

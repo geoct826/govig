@@ -19,19 +19,25 @@ import (
 type Session struct {
 	Token         string    `datastore:"Token"`
 	UserId        string    `datastore:"UserId"`
+	DeviceId      string    `datastore:"DeviceId,noindex"`
+	UserAgent     string    `datastore:"UserAgent,noindex"`
 	GeneratedTime time.Time `datastore:"GeneratedTime"`
 	ExpiresAt     time.Time `datastore:"ExpiresAt"`
 	UpdatedTime   time.Time `datastore:"UpdatedTime"`
 }
 
-func SessionSave(ctx context.Context, userId string) (string, string, time.Time, error) {
+func SessionSave(ctx context.Context, userId, deviceId, userAgent string) (string, string, time.Time, error) {
 	dbKind := "Session"
 
 	currentTime := time.Now()
 	if err := trimLiveSessions(ctx, userId, currentTime); err != nil {
 		return "", "", time.Time{}, err
 	}
-	sessionId := base64.StdEncoding.EncodeToString([]byte(userId + "/" + currentTime.Format(time.RFC3339)))
+	nonce, err := RandomID()
+	if err != nil {
+		return "", "", time.Time{}, err
+	}
+	sessionId := base64.StdEncoding.EncodeToString([]byte(userId + "/" + currentTime.Format(time.RFC3339) + "/" + nonce))
 	expiresAt := currentTime.Add(variables.RefreshSessionLifetime)
 	encodedToken, err := encodedSessionToken(sessionId)
 	if err != nil {
@@ -41,6 +47,8 @@ func SessionSave(ctx context.Context, userId string) (string, string, time.Time,
 	sessionItem := &Session{
 		Token:         encodedToken,
 		UserId:        userId,
+		DeviceId:      deviceId,
+		UserAgent:     userAgent,
 		GeneratedTime: currentTime,
 		ExpiresAt:     expiresAt,
 		UpdatedTime:   currentTime,
@@ -130,6 +138,8 @@ func SessionUpdate(ctx context.Context, userId string, sessionId string) (string
 	sessionItem := &Session{
 		Token:         encodedToken,
 		UserId:        existing.UserId,
+		DeviceId:      existing.DeviceId,
+		UserAgent:     existing.UserAgent,
 		GeneratedTime: existing.GeneratedTime,
 		ExpiresAt:     existing.ExpiresAt,
 		UpdatedTime:   currentTime,
@@ -140,6 +150,41 @@ func SessionUpdate(ctx context.Context, userId string, sessionId string) (string
 	}
 
 	return encodedToken, existing.ExpiresAt, nil
+}
+
+// SessionRow is one live refresh session for listing / revoke UI.
+type SessionRow struct {
+	Id            string
+	DeviceId      string
+	UserAgent     string
+	GeneratedTime time.Time
+	ExpiresAt     time.Time
+}
+
+func SessionsByUserId(ctx context.Context, userId string) ([]SessionRow, error) {
+	q := datastore.NewQuery("Session").Filter("UserId =", userId).Filter("ExpiresAt >", time.Now())
+	var rows []*Session
+	keys, err := q.GetAll(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SessionRow, 0, len(rows))
+	for i, row := range rows {
+		if row == nil {
+			continue
+		}
+		out = append(out, SessionRow{
+			Id:            keys[i].StringID(),
+			DeviceId:      row.DeviceId,
+			UserAgent:     row.UserAgent,
+			GeneratedTime: row.GeneratedTime,
+			ExpiresAt:     row.ExpiresAt,
+		})
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		return out[a].GeneratedTime.After(out[b].GeneratedTime)
+	})
+	return out, nil
 }
 
 func trimLiveSessions(ctx context.Context, userId string, now time.Time) error {

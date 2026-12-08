@@ -38,9 +38,9 @@ export function clearAdminPerson() {
 }
 
 const adminOverlayPaths = new Set([
-  "/account/profile",
-  "/account/change-email",
-  "/account/edit-scope",
+  "/govig/account/profile",
+  "/govig/account/change-email",
+  "/govig/account/edit-scope",
 ])
 
 /** Read #userId= on admin edit overlays, keep stash, strip the hash. */

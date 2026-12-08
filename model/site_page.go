@@ -34,13 +34,17 @@ func ValidSitePageSlug(slug string) bool {
 }
 
 // Roots that CMS slugs must not use (exact or root-…).
-// Shell mounts: admin, account. Backend/static: graphql, tasks, assets.
+// Shell: govig, with legacy routes under admin and account. Backend/static: graphql, tasks, assets.
 // (_local cannot be a slug: ValidSitePageSlug disallows underscores.)
-var reservedSitePageRoots = []string{"admin", "account", "graphql", "tasks", "assets"}
+var reservedSitePageRoots = []string{"govig", "admin", "account", "graphql", "tasks", "assets"}
 
 // ReservedSitePageSlug is true for roots listed in reservedSitePageRoots.
 func ReservedSitePageSlug(slug string) bool {
 	slug = NormalizeSitePageSlug(slug)
+	switch slug {
+	case "app", "index", "404":
+		return true
+	}
 	for _, root := range reservedSitePageRoots {
 		if slug == root || strings.HasPrefix(slug, root+"-") {
 			return true
@@ -152,6 +156,20 @@ func SitePagesPage(ctx context.Context, limit int, cursor string) ([]*SitePage, 
 		return nil, "", err
 	}
 	return ReadPage[SitePage](q.Run(ctx), limit)
+}
+
+// PublishedSitePageSlugs lists public CMS routes for the web export.
+func PublishedSitePageSlugs(ctx context.Context) ([]string, error) {
+	var rows []SitePage
+	_, err := datastore.NewQuery(sitePageKind).Filter("Published =", true).GetAll(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	slugs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		slugs = append(slugs, row.Slug)
+	}
+	return slugs, nil
 }
 
 // SitePagesNav returns published pages with Nav set, ordered for the public rail.

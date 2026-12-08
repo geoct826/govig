@@ -13,22 +13,32 @@ As-built rules for agents and humans adding API surface. Read this before a new 
    - Soft-hide a field: `allowsSelfOr` / `scopeAllows`
 4. **Do not invent a third signed-in check.** Do not hand-roll `GetUserId == "" → invalid token` in new resolvers. Client-visible auth failures use `service.Fail` so log `event` and `extensions.code` stay one string (`docs/api-errors.md`).
 
-Nested field policy stays in resolvers. Root classification does not replace scope or ownership checks.
+Keep scope and ownership checks in resolvers, including nested fields. A public root field can still require proof in its resolver. For example, refresh and sign-out check the refresh cookie or an explicit refresh token even when the access JWT has expired.
 
 ## Person levels (account today)
 
 | Level | Meaning |
 | --- | --- |
-| `person` PermRead | `persons` directory (email included by design); Accounts admin page at `/admin/accounts` (sidebar Admin section) |
+| `person` PermRead | `persons` directory (email included by design); Accounts admin page at `/govig/accounts` (sidebar Admin section) |
 | `person` PermWrite | `personInvite` only; Invite on Accounts |
 | `person` PermAdmin | Cross-user `personUpdate`, `emailChange`, `passwordForget(userId)`; those actions on Accounts when the row has a `userId` |
+| `device` PermAdmin | Device mint-limit override status/set/clear; Devices admin at `/govig/device` |
 
 ## Page levels (CMS)
 
 | Level | Meaning |
 | --- | --- |
-| `page` PermWrite | `/admin/content`; create/update pages and blocks |
+| `page` PermWrite | Open `/govig/content`, list pages and blocks, create/update pages, and create/update/delete blocks |
 | `page` PermAdmin | Delete a page (blocked while blocks remain) |
+
+## Job levels
+
+| Level | Meaning |
+| --- | --- |
+| `job` PermRead | View `/govig/jobs`, including observed attempts and outcomes |
+| `job` PermAdmin | Queue a manual retry when the job type and status allow it |
+
+See [Job history and retry](jobs.md).
 
 Self paths for name, email, and forget need no person scope. Session wipe for another user needs `session` PermAdmin. Granting scopes needs `scope` PermAdmin (`scopeCreate`); Accounts shows Set scope when the caller has that level and the row has a `userId`.
 
@@ -45,7 +55,7 @@ unset DATASTORE_EMULATOR_HOST
 govig bootstrap-admin --email=you@example.com --project=YOUR_GCP_PROJECT
 ```
 
-`--email` is required. The command generates a strong password, prints it once, creates a validated person+user when missing, and ensures `person` PermAdmin and `scope` PermAdmin. It does not grant `page` scopes; use `scopeCreate` (or Accounts Set scope) for Content admin. Re-running for the same email does not reset the password; it only ensures those scopes. `--password-reset` sets a new password, prints it once, and deletes that user’s refresh sessions.
+`--email` is required. The command generates a strong password, prints it once, creates a validated person+user when missing, and ensures `person` PermAdmin, `scope` PermAdmin, `device` PermAdmin, and `job` PermAdmin. It does not grant `page` scopes; use `scopeCreate` (or Accounts Set scope) for Content admin. Re-running for the same email does not reset the password; it only ensures those scopes. `--password-reset` sets a new password, prints it once, and deletes that user’s refresh sessions.
 
 **Local:** without `--project`, the CLI POSTs to `http://localhost:8080/_local/bootstrap-admin` with `X-Govig-Bootstrap-Secret` from `env/dev/bootstrap_secret` (`BOOTSTRAP_SECRET_FILE` / `BOOTSTRAP_SECRET`). `govig dev` creates that file with a default when missing. The handler is 404 when the secret is empty, so production stays closed unless someone sets the secret. Override API base with `GOVIG_API_URL` if needed.
 

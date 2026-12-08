@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import { isPublicPath } from "@/lib/analytics"
+import { canonicalPath, replaceLegacyLocation } from "@/lib/legacy-routes"
 import {
   clearOverlayPage,
   overlayReturnPath,
@@ -27,16 +27,6 @@ export function subscribePath(listener: () => void) {
 
 function notify() {
   for (const listener of listeners) listener()
-  const ga = String(import.meta.env.VITE_GA_MEASUREMENT_ID ?? "").trim()
-  if (
-    ga &&
-    typeof window.gtag === "function" &&
-    isPublicPath(window.location.pathname)
-  ) {
-    window.gtag("event", "page_view", {
-      page_path: window.location.pathname + window.location.search,
-    })
-  }
 }
 
 /** Remember the page under an overlay open (link or navigate). */
@@ -57,6 +47,7 @@ export function navigate(to: string, opts?: NavigateOptions) {
     window.location.assign(url.href)
     return
   }
+  url.pathname = canonicalPath(url.pathname)
   const next = url.pathname + url.search + url.hash
   const current =
     window.location.pathname + window.location.search + window.location.hash
@@ -94,6 +85,7 @@ export function installClientNavigation(
   installed = true
 
   window.addEventListener("popstate", () => {
+    replaceLegacyLocation()
     notify()
   })
 
@@ -103,7 +95,11 @@ export function installClientNavigation(
     const target = event.target
     if (!(target instanceof Element)) return
     const anchor = target.closest("a")
-    if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download"))
+    if (
+      !anchor ||
+      anchor.target === "_blank" ||
+      anchor.hasAttribute("download")
+    )
       return
     const href = anchor.getAttribute("href")
     if (!href || href.startsWith("mailto:") || href.startsWith("tel:")) return
@@ -128,18 +124,18 @@ function selfCheck() {
   }
   const prevOverlay = overlayPaths
   const prevPages = pagePaths
-  overlayPaths = new Set(["/account/profile"])
-  pagePaths = new Set(["/admin/accounts"])
+  overlayPaths = new Set(["/govig/account/profile"])
+  pagePaths = new Set(["/govig/accounts"])
   const here =
     window.location.pathname + window.location.search + window.location.hash
-  window.history.replaceState(null, "", "/admin/accounts")
-  rememberOpeningOverlay("/account/profile")
+  window.history.replaceState(null, "", "/govig/accounts")
+  rememberOpeningOverlay("/govig/account/profile")
   const stored = overlayReturnPath()
   clearOverlayPage()
   window.history.replaceState(null, "", here)
   overlayPaths = prevOverlay
   pagePaths = prevPages
-  if (stored !== "/admin/accounts") {
+  if (stored !== "/govig/accounts") {
     throw new Error("navigate: rememberOpeningOverlay did not store the page")
   }
 }

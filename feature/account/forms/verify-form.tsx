@@ -60,8 +60,8 @@ export function VerifyForm({ onClose }: { onClose?: () => void }) {
         <FormMessage tone="error">{accountCopy.linkInvalid}</FormMessage>
         <AccountLinks
           links={[
-            { href: "/account/sign-in", label: accountCopy.links.signIn },
-            { href: "/account/resend", label: accountCopy.links.resendConfirmation },
+            { href: "/govig/account/login", label: accountCopy.links.signIn },
+            { href: "/govig/account/resend", label: accountCopy.links.resendConfirmation },
           ]}
         />
       </VerifyNotice>
@@ -96,7 +96,7 @@ export function VerifyForm({ onClose }: { onClose?: () => void }) {
             onClick={() => {
               void startOver({ input: { token: linkToken } }).then((res) => {
                 if (res.data?.personRegisterRestart.accepted) {
-                  navigate("/account/register")
+                  navigate("/govig/account/register")
                 }
               })
             }}
@@ -110,7 +110,8 @@ export function VerifyForm({ onClose }: { onClose?: () => void }) {
         void verify({
           input: { token: linkToken, password: value("password") },
         }).then((res) => {
-          if (openAccessSession(res.data?.emailVerify?.accessToken)) {
+          const session = res.data?.emailVerify
+          if (openAccessSession(session?.accessToken, session?.refreshToken)) {
             onClose?.()
           }
         })

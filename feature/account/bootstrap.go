@@ -34,8 +34,9 @@ type BootstrapResult struct {
 }
 
 // BootstrapAdmin creates a validated person+user when missing and ensures
-// person PermAdmin and scope PermAdmin. Re-run does not reset an existing
-// password unless reset is true (then sessions for that user are deleted).
+// person PermAdmin, scope PermAdmin, and device PermAdmin. Re-run does not
+// reset an existing password unless reset is true (then sessions for that user
+// are deleted).
 func BootstrapAdmin(ctx context.Context, email string, reset bool) (*BootstrapResult, error) {
 	email, err := model.NormalizeEmail(email)
 	if err != nil {
@@ -143,7 +144,7 @@ func BootstrapAdmin(ctx context.Context, email string, reset bool) (*BootstrapRe
 		}
 	}
 
-	for _, name := range []string{"person", "scope"} {
+	for _, name := range []string{"person", "scope", "device", "job"} {
 		if err := model.ScopeSave(ctx, userId, name, model.PermAdmin); err != nil {
 			return nil, err
 		}

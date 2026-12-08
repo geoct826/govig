@@ -11,11 +11,7 @@ function storedPage() {
 }
 
 export function isAdminPath(path: string) {
-  return path === "/admin" || path.startsWith("/admin/")
-}
-
-export function isAccountPath(path: string) {
-  return path === "/account" || path.startsWith("/account/")
+  return path === "/govig" || path.startsWith("/govig/")
 }
 
 /** Reserved paths the CMS reader must not claim (shell resolve order). */
@@ -29,13 +25,12 @@ export function isInfrastructurePath(path: string) {
 }
 
 /**
- * Page under an open overlay, or `/` when nothing valid is stored.
- * Hybrid: an admin underlay stays admin; a public or /account underlay stays that path.
+ * Page under an open overlay, or the fallback when nothing valid is stored.
  */
-export function overlayReturnPath(pagePaths?: ReadonlySet<string>) {
+export function overlayReturnPath(pagePaths?: ReadonlySet<string>, fallback = "/govig") {
   const stored = storedPage()
   if (stored && (!pagePaths || pagePaths.has(stored))) return stored
-  return "/"
+  return fallback
 }
 
 export function rememberOverlayPage(pagePath: string) {

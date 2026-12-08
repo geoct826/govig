@@ -4,7 +4,7 @@ import { accountCopy } from "./copy"
 import { Button } from "@/components/ui/button"
 import { FormMessage } from "@/components/ui/form-message"
 import { requestError } from "@/lib/graphql-error"
-import { clearSession } from "@/lib/session"
+import { clearSession, getRefreshToken } from "@/lib/session"
 import { sessionDelete } from "./operations"
 
 export function SignOutButton({ onClose }: { onClose?: () => void }) {
@@ -18,7 +18,7 @@ export function SignOutButton({ onClose }: { onClose?: () => void }) {
         variant="outline"
         disabled={result.fetching}
         onClick={() => {
-          void signOut({}).then((res) => {
+          void signOut({ refreshToken: getRefreshToken() }).then((res) => {
             if (res.error || res.data?.sessionDelete !== true) return
             // Drops this tab's token and posts govig-sign-out for other tabs.
             clearSession()

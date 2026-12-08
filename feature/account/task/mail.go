@@ -165,9 +165,11 @@ func finishPendingMail(w http.ResponseWriter, c *service.ContextDetail, ctx cont
 func sendOr500(w http.ResponseWriter, c *service.ContextDetail, email, subject string, send func() error) bool {
 	service.Logger(c, "sending "+subject+" to "+email)
 	if err := send(); err != nil {
+		service.MarkJobMailOutcome(w, false)
 		service.Event(c, "ERROR", "app.error", err.Error())
 		http.Error(w, "send failed", http.StatusInternalServerError)
 		return false
 	}
+	service.MarkJobMailOutcome(w, true)
 	return true
 }

@@ -1,0 +1,35 @@
+extend type Query {
+  jobs(limit: Int, cursor: String): JobPage!
+}
+
+extend type Mutation {
+  jobRetry(id: ID!): Job!
+}
+
+type JobPage {
+  items: [Job!]!
+  nextCursor: String!
+}
+
+type Job {
+  id: ID!
+  kind: String!
+  queue: String!
+  status: String!
+  outcome: String!
+  createdAt: String!
+  updatedAt: String!
+  parentId: ID
+  retryId: ID
+  requestedBy: String
+  label: String
+  canRetry: Boolean!
+  attempts: [JobAttempt!]!
+}
+
+type JobAttempt {
+  retry: Int!
+  startedAt: String!
+  finishedAt: String
+  outcome: String!
+}

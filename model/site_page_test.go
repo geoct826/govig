@@ -34,8 +34,8 @@ func TestValidSitePageSlug(t *testing.T) {
 
 func TestReservedSitePageSlug(t *testing.T) {
 	for _, slug := range []string{
-		"admin", "account", "admin-tools", "account-settings",
-		"graphql", "tasks", "assets", "graphql-playground", "tasks-queue", "assets-cdn",
+		"govig", "govig-tools", "admin", "account", "admin-tools", "account-settings",
+		"graphql", "tasks", "assets", "app", "index", "404", "graphql-playground", "tasks-queue", "assets-cdn",
 	} {
 		if !ReservedSitePageSlug(slug) {
 			t.Fatalf("expected reserved %q", slug)

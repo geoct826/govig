@@ -37,7 +37,7 @@ export function ChangeEmailForm({ onClose }: { onClose?: () => void }) {
             {accountCopy.profile.adminMissing}
           </FormMessage>
           <AccountLinks
-            links={[{ href: "/admin/accounts", label: accountCopy.profile.accounts }]}
+            links={[{ href: "/govig/accounts", label: accountCopy.profile.accounts }]}
           />
         </AccountCard>
       )
@@ -101,7 +101,7 @@ export function ChangeEmailForm({ onClose }: { onClose?: () => void }) {
         onClose={onClose}
       >
         <AccountLinks
-          links={[{ href: "/account/sign-in", label: accountCopy.links.signIn }]}
+          links={[{ href: "/govig/account/login", label: accountCopy.links.signIn }]}
         />
       </AccountCard>
     )

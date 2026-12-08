@@ -8,7 +8,7 @@ Invalid address is an error (not enqueued). Mail-limit skip → `accepted`, no e
 
 ## Who receives mail
 
-Person + user + still unverified only. Already validated → 200, `auth.resend_skipped` (not the register already-exists note). Purpose `register`, link `/account/verify`.
+Person + user + still unverified only. Already validated → 200, `auth.resend_skipped` (not the register already-exists note). Purpose `register`, link `/govig/account/verify`.
 
 ## When used
 
